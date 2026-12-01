@@ -8,7 +8,7 @@ import { IamRepository } from '../src/repositories/iam.repository';
 import { PartyService } from '../src/services/party.service';
 import { makeCognitivePrisma } from './helpers/cognitive-prisma-fake';
 
-const at = new Date('2026-10-29T18:00:00Z');
+const at = new Date(Date.now() - 60_000);
 const scope = 'https://www.googleapis.com/auth/gmail.readonly';
 async function world() {
   const fake = makeCognitivePrisma({ also: ['creatorProfile', 'creatorBrandMailShare', 'organizationMembership', 'invitation', 'workThread', 'googleConnection', 'sourceContentAuthorization'] });
