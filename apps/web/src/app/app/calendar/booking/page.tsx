@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { AvailabilityForm } from './AvailabilityForm';
+import { intervals, parseDateOverrides } from '../../../../booking/schedule-input';
 import { WeeklyHours } from './WeeklyHours';
 import styles from './settings.module.css';
 import { googleWorkspace } from '../../../../google/google-runtime';
@@ -29,47 +31,30 @@ async function createProfile() {
   revalidatePath(path);
 }
 
-function intervals(value: string) {
-  if (!value.trim()) return [];
-  const result = value.split(',').map((entry) => {
-    const match = /^(\d{2}):(\d{2})\s*-\s*(\d{2}):(\d{2})$/.exec(entry.trim());
-    if (!match) throw new Error('Use 24-hour time ranges such as 09:00-13:00.');
-    const [, sh, sm, eh, em] = match.map(Number);
-    const startMinute = sh! * 60 + sm!;
-    const endMinute = eh! * 60 + em!;
-    if (sm! > 59 || em! > 59 || endMinute > 1440 || startMinute >= endMinute) {
-      throw new Error('Enter a valid time range.');
-    }
-    return { startMinute, endMinute };
-  }).sort((a, b) => a.startMinute - b.startMinute);
-  if (result.some((item, index) => index > 0 && result[index - 1]!.endMinute > item.startMinute)) {
-    throw new Error('Working hours cannot overlap.');
-  }
-  return result;
-}
-
-async function saveSchedule(form: FormData) {
-  'use server';
-  const session = await employee();
+function scheduleValues(form: FormData) {
   const timeZone = String(form.get('timeZone') ?? '').trim();
   if (!timeZone || timeZone.length > 100) throw new Error('Enter a time zone.');
-  new Intl.DateTimeFormat('en-US', { timeZone });
+  try { new Intl.DateTimeFormat('en-US', { timeZone }); }
+  catch { throw new Error('Use a time zone such as America/New_York.'); }
   const notetakerDefault = policies.find((value) => value === form.get('policy'));
   if (!notetakerDefault) throw new Error('Choose a Notetaker setting.');
   const weeklyHours = Object.fromEntries(weekdays.map((_, index) => [index, intervals(String(form.get(`day-${index}`) ?? ''))]));
-  const dateOverrides = Object.fromEntries(String(form.get('overrides') ?? '').split('\n')
-    .map((line) => line.trim()).filter(Boolean).map((line) => {
-      const match = /^(\d{4}-\d{2}-\d{2})(?:\s+(.*))?$/.exec(line);
-      if (!match) throw new Error('Use YYYY-MM-DD for a day off.');
-      const date = new Date(`${match[1]}T00:00:00Z`);
-      if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== match[1]) throw new Error('Enter a valid date.');
-      return [match[1]!, intervals(match[2] ?? '')];
-    }));
-  await prisma.employeeBookingProfile.update({
-    where: { userId: session.userId },
-    data: { timeZone, notetakerDefault, weeklyHours, dateOverrides },
-  });
+  const dateOverrides = parseDateOverrides(String(form.get('overrides') ?? ''));
+  return { timeZone, notetakerDefault, weeklyHours, dateOverrides };
+}
+
+async function saveSchedule(_previous: string, form: FormData) {
+  'use server';
+  const session = await employee();
+  let data;
+  try {
+    data = scheduleValues(form);
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Check your availability settings.';
+  }
+  await prisma.employeeBookingProfile.update({ where: { userId: session.userId }, data });
   revalidatePath(path);
+  redirect(path + '?tab=availability&saved=1');
 }
 
 async function addEvent(form: FormData) {
@@ -171,7 +156,7 @@ const confirmationMessages: Record<string, string> = {
   unavailable: 'This request is no longer available to confirm.',
 };
 
-export default async function BookingSettingsPage({ searchParams }: { searchParams: { confirmation?: string; tab?: string } }) {
+export default async function BookingSettingsPage({ searchParams }: { searchParams: { confirmation?: string; tab?: string; saved?: string } }) {
   const session = await employee();
   const profile = await prisma.employeeBookingProfile.findUnique({
     where: { userId: session.userId }, include: { eventTypes: { orderBy: { createdAt: 'asc' } } },
@@ -250,7 +235,8 @@ export default async function BookingSettingsPage({ searchParams }: { searchPara
               </li>;
             })}</ul> : <p>No upcoming requests.</p>}
           </section>}
-          {tab === 'availability' && <form action={saveSchedule} className={styles.panel}>
+          {tab === 'availability' && <AvailabilityForm save={saveSchedule} className={styles.panel}>
+            {searchParams.saved === '1' && <p role="status">Availability saved.</p>}
             <h2>Availability</h2>
             <p className={styles.muted}>Set the weekly hours guests can request.</p>
             <WeeklyHours days={weekdays.map((name, index) => ({ name, hours: displayHours(weekly?.[index]) }))} />
@@ -259,13 +245,13 @@ export default async function BookingSettingsPage({ searchParams }: { searchPara
             <p><label>Date overrides <textarea name="overrides" rows={5} maxLength={8000}
               defaultValue={Object.entries(overrides ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([date, hours]) => `${date} ${displayHours(hours)}`.trim()).join('\n')}
               placeholder={'2027-01-18\n2027-01-19 13:00-16:00'} /></label></p>
-            <p>Enter a date by itself to block the full day, or add time ranges to specify the only hours available that day.</p>
+            <p>Use one date per line in YYYY-MM-DD or M/D/YYYY format. Enter a date by itself to block the full day, or add time ranges to specify the only hours available that day.</p>
             <p><label>Default Notetaker <select name="policy" defaultValue={profile.notetakerDefault}>
               <option value="OFF">Off</option><option value="EXTERNAL_ONLY">External meetings only</option><option value="ALL_MEETINGS">All eligible meetings</option>
             </select></label></p>
             </div>
             <button className={styles.primary} type="submit">Save availability</button>
-          </form>}
+          </AvailabilityForm>}
           {tab === 'events' && <section aria-label="Event types">
             <h2>Event types</h2>
             {profile.eventTypes.map((event) => (
