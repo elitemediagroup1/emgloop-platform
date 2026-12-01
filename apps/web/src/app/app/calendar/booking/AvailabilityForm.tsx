@@ -5,7 +5,7 @@ import { useFormState } from 'react-dom';
 
 export function AvailabilityForm({ save, className, children }: {
   save: (previous: string, form: FormData) => Promise<string>;
-  className: string;
+  className?: string;
   children: ReactNode;
 }) {
   const [error, action] = useFormState(save, '');
