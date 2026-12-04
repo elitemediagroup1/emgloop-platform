@@ -57,6 +57,8 @@ export interface AiModelPricing {
   /** Integer micro-dollars per token. $5 per million tokens is exactly 5. */
   readonly inputMicrosPerToken: number;
   readonly outputMicrosPerToken: number;
+  /** Conservatively charged per call, including a bounded hosted search, even if unused. */
+  readonly fixedCallMicros?: number;
 }
 
 /** One model a task may be served by, and the limits it is served under. */
@@ -224,7 +226,7 @@ export function aiCostMicros(
   tokens: { readonly inputTokens: number | null; readonly outputTokens: number | null },
 ): number | null {
   if (!pricing || tokens.inputTokens === null || tokens.outputTokens === null) return null;
-  return Math.ceil(tokens.inputTokens * pricing.inputMicrosPerToken + tokens.outputTokens * pricing.outputMicrosPerToken);
+  return Math.ceil(tokens.inputTokens * pricing.inputMicrosPerToken + tokens.outputTokens * pricing.outputMicrosPerToken + (pricing.fixedCallMicros ?? 0));
 }
 
 function capOk(value: number): boolean {

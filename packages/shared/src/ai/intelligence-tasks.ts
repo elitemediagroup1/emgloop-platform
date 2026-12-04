@@ -2,7 +2,7 @@
 // the deployment ACTIVATES it (LOOP_AI_TASKS), a provider policy admits its data class, and a producer or
 // action that calls it is itself activated. Merging this commissions nothing.
 //
-// Every task is READ_ONLY and publishes no tool. Background results land in their governed store:
+// Every task is READ_ONLY. Only public trend research publishes a bounded read-only web tool. Background results land in their governed store:
 // a digest, a Case's evidence, or a person's work_briefs. Question answers are transient and private.
 // None creates work; none sends.
 //
@@ -203,8 +203,16 @@ export const AI_TASK_MEETING_SUMMARY: AiTaskDefinition = Object.freeze({
   timeoutMs: 20_000,
 });
 
+/** Public-only research, using at most four bounded web-search calls per batch. */
+export const AI_TASK_TREND_RESEARCH: AiTaskDefinition = Object.freeze({
+ ...AI_TASK_LOOP_BRIEFING, taskId:'trend.research',version:'1.0.0',capabilityRoute:'GENERAL_REASONING',
+ sensitivityCeiling:'OPERATIONAL',outputSchemaId:'trend-research.v1',maxOutputTokens:4000,timeoutMs:35_000,
+ tools:Object.freeze(['public_web_search']),
+});
+
 /** Every Loop Intelligence task, in phase order. */
 export const AI_INTELLIGENCE_TASKS: readonly AiTaskDefinition[] = Object.freeze([
+  AI_TASK_TREND_RESEARCH,
   AI_TASK_MEETING_SUMMARY,
   AI_TASK_MAIL_CONTENT_TRIAGE,
   AI_TASK_CREATOR_BRAND_UPDATE,
