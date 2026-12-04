@@ -1,3 +1,4 @@
+import { withArchiveDeadline } from './archive-deadline';
 import { TREND_DEPLOY_CONTEXT } from './deploy-context';
 import { getStore } from '@netlify/blobs';
 import { collectPublicSignals, type PublicSnapshot } from './public-signals';
@@ -6,7 +7,10 @@ function archive() {
   // Production is shared across deploys. Previews get an isolated, read-only empty store.
   const context=TREND_DEPLOY_CONTEXT;
   if(context!=='production')throw Error('TREND_ARCHIVE_PREVIEW_DISABLED');
-  return getStore({name:'external-trends-public-v1',consistency:'strong'});
+  return getStore({name:'external-trends-public-v1',consistency:'strong',
+    // Bypass Next's fetch cache: the archive is already durable and the dashboard caches its result.
+    fetch:(input,init)=>fetch(input,{...init,cache:'no-store',signal:AbortSignal.timeout(4000)}),
+  });
 }
 export async function archivePublicSignals(now = new Date()) {
   if(TREND_DEPLOY_CONTEXT!=='production')return {status:'disabled-outside-production'};
@@ -25,7 +29,16 @@ export async function archivePublicSignals(now = new Date()) {
   await store.delete(`hours/${expired}`);
   return {status:'collected',count:snapshot.signals.length,sources:snapshot.runs};
 }
-export async function readPublicArchive(now = new Date()): Promise<{snapshots:PublicSnapshot[]; error:string|null}> {
+type ArchiveRead = {snapshots:PublicSnapshot[]; error:string|null};
+let cached: {expires:number; value:ArchiveRead}|null=null;
+let pending: Promise<ArchiveRead>|null=null;
+export async function readPublicArchive(now = new Date()): Promise<ArchiveRead> {
+  if(cached && cached.expires>now.getTime())return cached.value;
+  if(pending)return pending;
+  pending=withArchiveDeadline(()=>readArchive(now),{snapshots:[],error:'Trend archive temporarily unavailable. Automatic collection continues; try again shortly.'} as ArchiveRead).then(value=>{cached={expires:Date.now()+(value.error?15_000:300_000),value};return value;}).finally(()=>{pending=null;});
+  return pending;
+}
+async function readArchive(now:Date): Promise<ArchiveRead> {
   try {
     const store=archive();
     const latest=await store.get('latest',{type:'json'}) as PublicSnapshot|null;
@@ -36,5 +49,5 @@ export async function readPublicArchive(now = new Date()): Promise<{snapshots:Pu
     const health=await store.get('health',{type:'json'}) as PublicSnapshot['runs']|null;
     if(health)latest.runs=health;
     return {snapshots:[...history.filter((row):row is PublicSnapshot=>row!==null),latest],error:null};
-  } catch {return {snapshots:[],error:'Trend archive unavailable. Source collection status cannot be confirmed.'};}
+  } catch {console.warn('trend-archive-read-unavailable');return {snapshots:[],error:'Trend archive temporarily unavailable. Automatic collection continues; try again shortly.'};}
 }

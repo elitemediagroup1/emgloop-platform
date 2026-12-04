@@ -1,7 +1,6 @@
 import { requireWorkspace } from '../../../../workspaces/guard';
 import { ttoMediaRepository } from '../../../../tiktok-business/runtime';
 import { LoopPage, PageHead } from '../../_loop-os/record';
-import { unstable_cache } from 'next/cache';
 import { readPublicArchive } from '../../../../trends/public-archive';
 import { AutomatedTrends } from '../../trends/dashboard';
 import { TrendWorkspace } from './workspace';
@@ -15,7 +14,7 @@ export default async function TrendsPage({ searchParams }: { searchParams: { cre
   const selected = roster.find(row => row.id === searchParams.creator) ?? roster[0];
   const [snapshot, discovery] = await Promise.all([
     selected ? repository.read(session, selected.id, new Date()) : null,
-    unstable_cache(()=>readPublicArchive(),['external-trend-archive-v1'],{revalidate:300})(),
+    readPublicArchive(),
   ]);
   const videos = snapshot?.report?.videos.slice(0, 25).flatMap(video => video.views === null ? [] :
     [{ id: video.id, caption: video.caption.slice(0, 200), views: video.views }]) ?? [];
