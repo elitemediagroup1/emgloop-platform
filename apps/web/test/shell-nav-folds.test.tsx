@@ -54,7 +54,7 @@ describe('The fold model is data in the one registry', () => {
       // Home is all primary and unlabelled: no heading, no fold.
       ['', null, ['Home', 'Mail', 'Chats', 'Calendar', 'Connections'], null],
       // CRM keeps the redesigned surfaces and the Command Center primary; the intake tools fold.
-      ['CRM', 'CRM', ['People', 'Relationships', 'Opportunities', 'Command Center'], {
+      ['CRM', 'CRM', ['People', 'Relationships', 'Opportunities', 'Intake & Qualification', 'Command Center'], {
         key: 'crm-intake-tools', id: 'loop-fold-crm-intake-tools', label: 'Intake tools', count: 7,
         items: ['Conversations', 'Intake Records', 'Intake Board', 'Identity Review', 'Inbox', 'Search', 'Automations'],
         activeInside: false,
@@ -71,7 +71,7 @@ describe('The fold model is data in the one registry', () => {
         activeInside: false,
       }],
       ['Operations', null, [], {
-        key: 'operations-operations', id: 'loop-fold-operations-operations', label: 'Operations', count: 4,
+        key: 'operations-operations', id: 'loop-fold-operations-operations', label: 'Operations', count: 5,
         items: ['Live Operations', 'Live Calls', 'Websites', 'Creators', 'Trend Intelligence'], activeInside: false,
       }],
       ['Administration', null, [], {
@@ -84,7 +84,7 @@ describe('The fold model is data in the one registry', () => {
   it('for an employee: the same folds over what they can open, and no fold where nothing folds for them', () => {
     assert.deepEqual(shape(navForRole('EMPLOYEE')), [
       ['', null, ['Home', 'Mail', 'Chats', 'Calendar', 'Connections'], null],
-      ['CRM', 'CRM', ['People', 'Relationships', 'Opportunities', 'Command Center'], {
+      ['CRM', 'CRM', ['People', 'Relationships', 'Opportunities', 'Intake & Qualification', 'Command Center'], {
         key: 'crm-intake-tools', id: 'loop-fold-crm-intake-tools', label: 'Intake tools', count: 7,
         items: ['Conversations', 'Intake Records', 'Intake Board', 'Identity Review', 'Inbox', 'Search', 'Automations'],
         activeInside: false,
@@ -183,7 +183,7 @@ describe('A fold opens itself around the page shown', () => {
     assert.equal((html.match(/aria-expanded="true"/g) ?? []).length, 1);
     assert.equal(/style="/.test(html), false, 'hidden by attribute, never by style');
     // The row shows how many items it holds.
-    for (const [key, count] of [['work-team-work-types', 2], ['intelligence-intelligence', 9], ['operations-operations', 4], ['administration-administration', 7]] as const) {
+    for (const [key, count] of [['work-team-work-types', 2], ['intelligence-intelligence', 9], ['operations-operations', 5], ['administration-administration', 7]] as const) {
       assert.match(html, new RegExp(`aria-controls="loop-fold-${key}">.*?<span class="loop-sb__foldcount">${count}</span></button><div id="loop-fold-${key}" class="loop-sb__foldlist" hidden="">`), key);
     }
     // A wholly folded group has no heading: the row carries the label.
