@@ -79,7 +79,8 @@ test('every route names a catalog model, within its limits, the budget and the p
     for (const t of targets) {
       const model = aiCatalogModel(t.providerId, t.modelId);
       assert.ok(model, `${t.providerId}/${t.modelId} is in the verified catalog`);
-      assert.deepEqual(t.pricing, model!.pricing, 'priced from the catalog, not restated');
+      if(taskId==='trend.research') {assert.deepEqual({...t.pricing,fixedCallMicros:undefined,listVersion:model!.pricing.listVersion},{...model!.pricing,fixedCallMicros:undefined});assert.equal(t.pricing?.fixedCallMicros,40_000);}
+      else assert.deepEqual(t.pricing, model!.pricing, 'priced from the catalog, not restated');
       assert.ok((AI_REASONING_EFFORTS as readonly string[]).includes(t.reasoningEffort));
       assert.ok(model!.reasoningEfforts.includes(t.reasoningEffort), `${t.modelId} supports ${t.reasoningEffort}`);
       assert.ok(t.maxOutputTokens <= model!.maxOutputTokens);

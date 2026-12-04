@@ -19,6 +19,7 @@ export * from './telegram-triage-v5';
 // Loop Intelligence tasks (Phases D-G): defined, routed, budgeted -- activated by nothing.
 export * from './intelligence-tasks';
 export * from './meeting-summary';
+export * from './trend-research';
 // Phases F-G: the situation synthesis / verification contracts and the Briefing contract.
 export * from './situation-contracts';
 export * from './briefing-contract';

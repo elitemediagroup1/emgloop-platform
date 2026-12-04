@@ -195,7 +195,7 @@ test('the first task is read-only, operational, structured, and tool-free', () =
   // a proposal of Loop's.
   for (const t of AI_TASKS) assert.equal(t.consequence, 'READ_ONLY', t.taskId);
   // And no tool: a task that publishes no tool has nothing to act WITH, whatever it proposes.
-  for (const t of AI_TASKS) assert.deepEqual([...t.tools], [], `${t.taskId} publishes no tool`);
+  for (const t of AI_TASKS) assert.deepEqual([...t.tools], t.taskId==='trend.research'?['public_web_search']:[], `${t.taskId} has only its declared read capability`);
 });
 
 test('the drafting task proposes text for a person, and can reach nothing itself', () => {

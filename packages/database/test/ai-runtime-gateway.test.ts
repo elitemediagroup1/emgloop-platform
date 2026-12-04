@@ -1,3 +1,4 @@
+import {AI_TASK_TREND_RESEARCH,TREND_RESEARCH_SCHEMA} from '@emgloop/shared';
 // The Loop AI runtime gateway, driven by recorded fixtures. Slices B5 and AI-1.
 //
 // NO MODEL IS CALLED HERE, and none can be: every provider in this file replays what
@@ -848,4 +849,20 @@ test('a rejected briefing returns length measurements without exposing rejected 
   assert.doesNotMatch(JSON.stringify(result), /z{241}/);
   assert.doesNotMatch(JSON.stringify(ledger), /z{241}/);
   assert.equal(provider.calls, 1);
+});
+
+
+test('public research keeps gateway admission and accounts for hosted search without opening tools to private tasks', async()=>{
+ const t=AI_TASK_TREND_RESEARCH;
+ const provider=fixture('p1',answer({schemaId:'trend-research.v1',briefs:[{key:'topic',whatHappened:'An announcement was published.',likelyTrigger:'Coverage may explain attention.',uncertainty:'Causation remains uncertain.',confidence:'LOW',sources:[{title:'Source',url:'https://example.com/a'}]}],verifiedSources:['https://example.com/a']}));
+ const policy={...POLICY,tasks:{...POLICY.tasks,[t.taskId]:{taskId:t.taskId,taskVersion:t.version,primary:{...TARGET_A,pricing:{...TARGET_A.pricing,fixedCallMicros:40000}},fallback:null,fallbackPermitted:false,budgetClass:'standard'}}};
+ const {runtime,ledger}=world([provider],{config:{activation:{...ON,tasks:[...ON.tasks,t.taskId]},policy}});
+ const result=await runtime.run(PRINCIPAL,request({task:t,context:context({taskId:t.taskId}),schema:TREND_RESEARCH_SCHEMA}));
+ assert.equal(result.outcome,'ANSWERED');
+ assert.equal(provider.requests[0]!.tools[0]?.name,'public_web_search');
+ assert.ok(ledger.calls[0]!.estimate.inputTokens>=32000);
+ assert.ok(ledger.calls[0]!.reconciliation!.costMicros!>=40000);
+ const disabled=world([provider],{config:{policy}});
+ const denied=await disabled.runtime.run(PRINCIPAL,request({task:t,context:context({taskId:t.taskId}),schema:TREND_RESEARCH_SCHEMA}));
+ assert.equal(denied.outcome,'REFUSED_BY_LOOP');assert.equal(disabled.ledger.calls.length,0);
 });

@@ -10,7 +10,7 @@
 // for retrieval. (Abuse-monitoring retention is a separate, contractual matter.)
 //
 // STRUCTURED OUTPUT NATIVELY, with `strict: true`. Depth is `reasoning.effort` from
-// the routing policy; no sampling parameter is sent. NO TOOL IS EVER SENT.
+// the routing policy; no sampling parameter is sent. Only the declared public trend research schema can use bounded hosted web search.
 //
 // ONLY `completed` IS AN ANSWER. A refusal item is a refusal; `incomplete` is
 // truncated, filtered or otherwise unfinished; `failed` is a failure, classified by
@@ -20,6 +20,7 @@
 // output count already includes reasoning tokens; both details are noted. Absent
 // usage is null, never zero.
 
+import { safeResearchUrl, TREND_RESEARCH_SCHEMA_ID } from '@emgloop/shared';
 import type { AiContentBlock, AiModelCapabilities, AiModelRequest, AiModelResult, AiUsage } from '@emgloop/shared';
 
 import { ModelProviderError, type ModelProvider } from '../model-provider';
@@ -35,7 +36,7 @@ interface OpenAiResponse {
   error?: { code?: string | null } | null;
   incomplete_details?: { reason?: string | null } | null;
   output_text?: string;
-  output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string; refusal?: string }> }>;
+  output?: Array<{ type?: string; action?: {sources?: Array<{url?:string}>}; content?: Array<{ type?: string; text?: string; refusal?: string; annotations?:Array<{type?:string;url?:string}> }> }>;
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
@@ -67,7 +68,9 @@ export class OpenAiAdapter implements ModelProvider {
   }
 
   async invoke(request: AiModelRequest, signal: AbortSignal): Promise<AiModelResult> {
-    if (request.tools.length > 0) {
+    const research = request.output.kind==='JSON_SCHEMA' && request.output.schemaId===TREND_RESEARCH_SCHEMA_ID &&
+      request.tools.length===1 && request.tools[0]?.name==='public_web_search' && request.tools[0]?.writes===false;
+    if (request.tools.length > 0 && !research) {
       throw new ModelProviderError('POLICY_DENIED', this.providerId, 'provider failure: POLICY_DENIED');
     }
     const now = this.deps.now ?? (() => Date.now());
@@ -80,6 +83,8 @@ export class OpenAiAdapter implements ModelProvider {
       input: renderAiSources(request.input as readonly AiContentBlock[]),
       max_output_tokens: request.limits.maxOutputTokens,
       store: false,
+      ...(research ? {tools:[{type:'web_search',search_context_size:'low',user_location:{type:'approximate',country:'US'}}],
+        tool_choice:{type:'web_search'},max_tool_calls:4,include:['web_search_call.action.sources']} : {}),
       reasoning: { effort: request.reasoningEffort },
       ...(request.output.kind === 'JSON_SCHEMA'
         ? {
@@ -114,9 +119,17 @@ export class OpenAiAdapter implements ModelProvider {
       .some((c) => c.type === 'refusal' || (typeof c.refusal === 'string' && c.refusal.length > 0));
     const stopReason = stopReasonOf(response, refused);
     const text = response.output_text ?? textOf(response.output);
+    let json=safeJson(text);
+    if(research && json && typeof json==='object') {
+      const sources=(response.output??[]).flatMap(item=>[
+        ...(item.type==='web_search_call'?item.action?.sources?.map(s=>s.url)??[]:[]),
+        ...(item.content??[]).flatMap(c=>(c.annotations??[]).filter(a=>a.type==='url_citation').map(a=>a.url)),
+      ]).filter(safeResearchUrl);
+      json={...json,verifiedSources:[...new Set(sources)]};
+    }
 
     return {
-      output: structured ? (stopReason === 'END' ? { json: safeJson(text) } : {}) : { text },
+      output: structured ? (stopReason === 'END' ? { json } : {}) : { text },
       toolCalls: [],
       stopReason,
       usage: usageOf(response.usage),

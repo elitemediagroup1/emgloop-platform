@@ -1,3 +1,4 @@
+import { trendResearchTools } from '@emgloop/shared';
 // The Loop AI runtime gateway. Slices B5 and AI-1.
 //
 // One place where a task becomes a model call, and the only place. Callers invoke a
@@ -401,7 +402,8 @@ export class AiRuntimeGateway {
 
     // 5-10. Context, activation, kill switches, routing, a cheap budget check.
     const now = this.deps.now();
-    const estimatedInputTokens = estimateAiInputTokens([
+    const researchTools = trendResearchTools(task);
+    const estimatedInputTokens = (researchTools.length ? 32_000 : 0) + estimateAiInputTokens([
       request.instructions,
       JSON.stringify(request.schema),
       ...context.items.flatMap((item) => [item.sourceRef, item.trust, item.content]),
@@ -432,7 +434,7 @@ export class AiRuntimeGateway {
       estimatedInputTokens,
       registeredProviders: this.deps.providers.map((p) => p.providerId),
       contextRefusals: validateAiContextPackage(context),
-      tools: [],
+      tools: researchTools,
       providerPolicies,
       sensitivityCeiling: task.sensitivityCeiling,
       operating,
@@ -602,7 +604,7 @@ export class AiRuntimeGateway {
       model: { providerId: target.providerId, modelId: target.modelId },
       instructions: request.instructions,
       input: request.context.items,
-      tools: [],
+      tools: trendResearchTools(request.task),
       output: { kind: 'JSON_SCHEMA', schemaId: request.task.outputSchemaId, schema: request.schema, strict: true },
       limits: { maxOutputTokens: target.maxOutputTokens, timeoutMs: target.timeoutMs },
       reasoningEffort: target.reasoningEffort,

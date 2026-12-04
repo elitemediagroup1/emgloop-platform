@@ -383,7 +383,8 @@ test('fence: the two adapters stay symmetric', () => {
     assert.match(src, /request\.reasoningEffort/, `${name} takes its depth from the routing policy`);
     assert.match(src, /request\.tools\.length > 0/, `${name} refuses a request that carries a tool`);
     assert.doesNotMatch(src, /temperature|top_p|top_k|budget_tokens/, `${name} sends no sampling parameter`);
-    assert.doesNotMatch(src, /tool_choice|tools:\s*\[\{/, `${name} publishes no tool`);
+    if(name==='anthropic') assert.doesNotMatch(src, /tool_choice|tools:\s*\[\{/, `${name} publishes no tool`);
+    else {assert.match(src,/TREND_RESEARCH_SCHEMA_ID/);assert.match(src,/request\.tools\.length > 0 && !research/);assert.match(src,/max_tool_calls:4/);}
     // Neither publishes a tool that could act.
     assert.doesNotMatch(src, /writes:\s*true/, `${name} publishes no writing tool`);
   }
