@@ -4,8 +4,8 @@ The radar is shared external-intelligence infrastructure. Creator Hub consumes i
 
 ## Active source adapters
 
-- Google Trending Now RSS: US, GB, CA, AU, IN; ten-minute collection. Preserve reported volume strings as approximate buckets. Feed order is a position, not a growth rate or measured view count.
-- Wikimedia Analytics top English-language articles: a daily ranking from two days earlier to accommodate publication latency. English language does not imply US geography. This is an independent attention source, not TikTok demand.
+- Google Trending Now RSS: United States only; ten-minute collection. Preserve reported volume strings as approximate buckets. Feed order is a position, not a growth rate or measured view count.
+- Wikimedia global English-language collection is disabled: its current adapter cannot establish US-specific interest. Archived international and unknown-geography observations are excluded before grouping, graphing and counting. Additional sources must establish US geography before joining this radar.
 
 Official references: https://support.google.com/trends/answer/3076011 and https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/examples/project-metrics.html
 

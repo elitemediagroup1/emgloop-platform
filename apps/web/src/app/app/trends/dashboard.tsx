@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { groupPublicSignals, MARKETS, type PublicSignal, type PublicSnapshot } from '../../../trends/public-signals';
+import { groupPublicSignals, type PublicSignal, type PublicSnapshot } from '../../../trends/public-signals';
 import './trends.css';
 type Audience = { ages:{label:string;percentage:number}[]; genders:{label:string;percentage:number}[]; countries:{label:string;percentage:number}[] };
 function RankGraph({rows}:{rows:PublicSignal[]}) {
@@ -18,7 +18,7 @@ function RankGraph({rows}:{rows:PublicSignal[]}) {
 }
 export function AutomatedTrends({snapshots,error,audience,creatorName}:{snapshots:PublicSnapshot[];error:string|null;audience:Audience|null;creatorName?:string}) {
   const router=useRouter();
-  const [query,setQuery]=useState(''),[market,setMarket]=useState('ALL'),[source,setSource]=useState('ALL');
+  const [query,setQuery]=useState(''),[market]=useState('US'),[source,setSource]=useState('ALL');
   const [watched,setWatched]=useState<string[]>([]),[onlyWatched,setOnlyWatched]=useState(false);
   useEffect(()=>{const timer=setInterval(()=>router.refresh(),300_000);return()=>clearInterval(timer);},[router]);
   // Local watch filters contain public topics only, never creator data.
@@ -30,17 +30,17 @@ export function AutomatedTrends({snapshots,error,audience,creatorName}:{snapshot
   const latest=snapshots.at(-1);
   function toggle(key:string){const next=watched.includes(key)?watched.filter(x=>x!==key):[...watched,key].slice(-100);setWatched(next);try{localStorage.setItem('emg-trend-watch-v1',JSON.stringify(next));}catch{}}
   return <div className="trend-dashboard">
-    <section className="trend-hero"><div><span className="trend-eyebrow">EMG · EXTERNAL INTELLIGENCE</span><h2>Find the next conversation.</h2><p>Automatic discovery across search and public attention signals. Review the evidence, then choose an opportunity.</p></div><span className="trend-pill">INTERNAL ONLY</span></section>
-    <div className="trend-stats"><article><strong>{grouped.length}</strong><span>Fresh topics</span></article><article><strong>{MARKETS.length}</strong><span>Search markets monitored</span></article><article><strong>{grouped.filter(x=>x.corroborated).length}</strong><span>Cross-source topic matches</span></article><article><strong>10 min</strong><span>Scheduled collection cadence</span></article></div>
+    <section className="trend-hero"><div><span className="trend-eyebrow">EMG · EXTERNAL INTELLIGENCE</span><h2>Find the next conversation.</h2><p>Automatic discovery of United States search trends. Review the evidence, then choose an opportunity.</p></div><span className="trend-pill">USA · INTERNAL ONLY</span></section>
+    <div className="trend-stats"><article><strong>{grouped.length}</strong><span>Fresh topics</span></article><article><strong>USA</strong><span>Market monitored</span></article><article><strong>{grouped.filter(x=>x.corroborated).length}</strong><span>Cross-source topic matches</span></article><article><strong>10 min</strong><span>Scheduled collection cadence</span></article></div>
     {error&&<p role="status" className="trend-notice">{error}</p>}
     {latest&&<p className="trend-muted">Latest stored collection: {latest.collectedAt}. Graphs accumulate from collection start; they do not reconstruct earlier activity.</p>}
     <section className="trend-card"><h3>Explore the radar</h3><div className="trend-filters">
       <label>Search collected topics<input value={query} maxLength={200} placeholder="Food, finance, DIY…" onChange={e=>setQuery(e.target.value)}/></label>
-      <label>Country<select value={market} onChange={e=>setMarket(e.target.value)}><option value="ALL">All markets</option>{MARKETS.map(code=><option key={code}>{code}</option>)}<option value="UNKNOWN">Geography unavailable</option></select></label>
-      <label>Source<select value={source} onChange={e=>setSource(e.target.value)}><option value="ALL">All sources</option><option value="google-trends">Google search</option><option value="wikipedia">Wikipedia attention</option></select></label>
+      <label>Country<select value="US" disabled aria-label="Country"><option value="US">United States only</option></select></label>
+      <label>Source<select value={source} onChange={e=>setSource(e.target.value)}><option value="ALL">All sources</option><option value="google-trends">Google search</option></select></label>
       <label><input type="checkbox" checked={onlyWatched} onChange={e=>setOnlyWatched(e.target.checked)}/> My watched topics</label>
     </div><p className="trend-muted">Stars save a filter in this browser. Automatic collection runs for every employee, even when the dashboard is closed.</p>
-    {query.trim()&&<p>Research any topic: <a target="_blank" rel="noreferrer" href={`https://trends.google.com/trends/explore?q=${encodeURIComponent(query.trim())}`}>Google Trends</a> · <a target="_blank" rel="noreferrer" href={`https://www.tiktok.com/search?q=${encodeURIComponent(query.trim())}`}>TikTok search</a>. These open source research; they do not add measured data to Loop.</p>}
+    {query.trim()&&<p>Research any topic: <a target="_blank" rel="noreferrer" href={`https://trends.google.com/trends/explore?geo=US&q=${encodeURIComponent(query.trim())}`}>Google Trends</a> · <a target="_blank" rel="noreferrer" href={`https://www.tiktok.com/search?q=${encodeURIComponent(query.trim())}`}>TikTok search</a>. These open source research; they do not add measured data to Loop.</p>}
     </section>
     <div className="trend-grid">{filtered.slice(0,100).map(trend=><article className="trend-card" key={trend.key}><div className="trend-title"><h3>{trend.title}</h3><button type="button" aria-label={`${watched.includes(trend.key)?'Unwatch':'Watch'} ${trend.title}`} onClick={()=>toggle(trend.key)}>{watched.includes(trend.key)?'★':'☆'}</button></div>
       <span className="trend-pill">{trend.corroborated?'Independent source match':'Discovery · needs validation'}</span>
@@ -53,6 +53,6 @@ export function AutomatedTrends({snapshots,error,audience,creatorName}:{snapshot
     <section className="trend-card"><h3>Authorized creator audience {creatorName?`· ${creatorName}`:''}</h3><p>Creator Hub audience context for planning content fit. These percentages describe this creator’s audience, and do not measure who is following a particular trend.</p>
       {audience?<div className="trend-audiences">{(['ages','genders','countries'] as const).map(dimension=><div key={dimension}><h4>{dimension}</h4>{audience[dimension].length?audience[dimension].map(row=><div key={row.label}><span>{row.label} · {(row.percentage*100).toFixed(1)}%</span><meter min={0} max={1} value={row.percentage}/></div>):<p>Not supplied</p>}</div>)}</div>:<p>No authorized demographic snapshot available for your access level or selected creator.</p>}
     </section>
-    <section className="trend-card"><h3>Source coverage and health</h3><p>Google: US, UK, Canada, Australia and India. Wikipedia: English-language daily attention, two-day delay; geography unavailable. TikTok: authorized Creator Hub snapshots and manual research. Platform-wide TikTok trend collection is not yet connected.</p><div className="trend-health">{latest?.runs.map(run=><p key={run.source+run.market}><strong>{run.source} · {run.market}</strong><span>{run.status} · {run.count} observations · {run.checkedAt}</span></p>)}</div><p>Age, gender, city-level interest, Instagram, Reddit and additional providers require source-specific access and validation. Missing data remains visible as unavailable.</p></section>
+    <section className="trend-card"><h3>Source coverage and health</h3><p>Google Trending Now: United States only. International and geographically unspecified observations are excluded, including previously collected history. Wikipedia collection is disabled because its current feed does not establish US geography. TikTok: authorized Creator Hub snapshots and manual research. Platform-wide TikTok trend collection is not yet connected.</p><div className="trend-health">{latest?.runs.filter(run=>run.market==='US').map(run=><p key={run.source+run.market}><strong>{run.source} · {run.market}</strong><span>{run.status} · {run.count} observations · {run.checkedAt}</span></p>)}</div><p>Age, gender, city-level interest, Instagram, Reddit and additional providers require source-specific access and validation. Missing data remains visible as unavailable.</p></section>
   </div>;
 }
