@@ -1,3 +1,4 @@
+import { archiveKeys, intervalKey } from './archive-keys';
 import { withArchiveDeadline } from './archive-deadline';
 import { TREND_DEPLOY_CONTEXT } from './deploy-context';
 import { getStore } from '@netlify/blobs';
@@ -22,11 +23,13 @@ export async function archivePublicSignals(now = new Date()) {
   }
   const hour=now.toISOString().slice(0,13);
   await store.setJSON(`hours/${hour}`,snapshot,{onlyIfNew:true});
+  await store.setJSON(intervalKey(now),snapshot,{onlyIfNew:true});
   await store.setJSON('latest',snapshot);
   await store.setJSON('health',snapshot.runs);
   // Bounded retention: delete the oldest hourly archive as the clock advances.
   const expired=new Date(now.getTime()-30*86400_000).toISOString().slice(0,13);
   await store.delete(`hours/${expired}`);
+  await store.delete(intervalKey(new Date(now.getTime()-30*86400_000)));
   return {status:'collected',count:snapshot.signals.length,sources:snapshot.runs};
 }
 type ArchiveRead = {snapshots:PublicSnapshot[]; error:string|null};
@@ -43,9 +46,8 @@ async function readArchive(now:Date): Promise<ArchiveRead> {
     const store=archive();
     const latest=await store.get('latest',{type:'json'}) as PublicSnapshot|null;
     if(!latest)return {snapshots:[],error:'Awaiting the first scheduled collection.'};
-    // 24 hourly samples; shared public data never contains tenant/creator information.
-    const history = await Promise.all(Array.from({length:24},(_,offset)=>store.get(`hours/${new Date(now.getTime()-offset*3600_000).toISOString().slice(0,13)}`,{type:'json'}) as Promise<PublicSnapshot|null>));
-    history.reverse();
+    // Hourly history plus two hours of ten-minute samples; bounded to 36 keys.
+    const history=await Promise.all(archiveKeys(now).map(key=>store.get(key,{type:'json'}) as Promise<PublicSnapshot|null>));
     const health=await store.get('health',{type:'json'}) as PublicSnapshot['runs']|null;
     if(health)latest.runs=health;
     return {snapshots:[...history.filter((row):row is PublicSnapshot=>row!==null),latest],error:null};
