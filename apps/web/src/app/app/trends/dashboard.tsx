@@ -1,58 +1,56 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { groupPublicSignals, type PublicSignal, type PublicSnapshot } from '../../../trends/public-signals';
+import type { PublicSnapshot } from '../../../trends/public-signals';
+import { radarPresentation, searchBucket } from '../../../trends/presentation';
+import { BarChart, DonutChart, LineChart, localTime } from './charts';
 import './trends.css';
-type Audience = { ages:{label:string;percentage:number}[]; genders:{label:string;percentage:number}[]; countries:{label:string;percentage:number}[] };
-function RankGraph({rows}:{rows:PublicSignal[]}) {
-  const sorted=[...rows].sort((a,b)=>a.observedAt.localeCompare(b.observedAt));
-  if(sorted.length<2)return <p className="trend-muted">History is building. Two observations are needed for a graph.</p>;
-  const min=Date.parse(sorted[0]!.observedAt),max=Date.parse(sorted.at(-1)!.observedAt);
-  const lowest=Math.max(2,...sorted.map(row=>row.rank));
-  const points=sorted.map(row=>`${20+(Date.parse(row.observedAt)-min)/Math.max(1,max-min)*540},${20+(row.rank-1)/(lowest-1)*100}`).join(' ');
-  return <figure><svg viewBox="0 0 580 150" role="img" aria-label="Feed position over time. Higher position appears at the top.">
-    <path d="M20 20H560 M20 120H560" stroke="#d7e5e5" fill="none"/><polyline points={points} stroke="#296b68" strokeWidth="3" fill="none"/>
-    <text x="20" y="145" fontSize="11">{new Date(min).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</text>
-    <text x="470" y="145" fontSize="11">{new Date(max).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</text>
-  </svg><figcaption>Feed position #{sorted[0]!.rank} → #{sorted.at(-1)!.rank}. Rank 1 is highest. Feed position is not growth or view count.</figcaption></figure>;
-}
+type Audience={ages:{label:string;percentage:number}[];genders:{label:string;percentage:number}[];countries:{label:string;percentage:number}[]};
+const colors=['#286c67','#79aaa4','#c2dbd6','#7d94b6','#c6d2e2','#dfb674'];
 export function AutomatedTrends({snapshots,error,audience,creatorName}:{snapshots:PublicSnapshot[];error:string|null;audience:Audience|null;creatorName?:string}) {
-  const router=useRouter();
-  const [query,setQuery]=useState(''),[market]=useState('US'),[source,setSource]=useState('ALL');
-  const [watched,setWatched]=useState<string[]>([]),[onlyWatched,setOnlyWatched]=useState(false);
-  useEffect(()=>{const timer=setInterval(()=>router.refresh(),300_000);return()=>clearInterval(timer);},[router]);
-  // Local watch filters contain public topics only, never creator data.
-  useEffect(()=>{try{const value=JSON.parse(localStorage.getItem('emg-trend-watch-v1')??'[]');if(Array.isArray(value))setWatched(value.filter((x):x is string=>typeof x==='string').slice(0,100));}catch{}},[]);
-  const [now,setNow]=useState(()=>Date.now());
-  useEffect(()=>setNow(Date.now()),[snapshots]);
-  const grouped=useMemo(()=>groupPublicSignals(snapshots,now),[snapshots,now]);
-  const filtered=grouped.filter(row=>(!query||row.key.includes(query.toLocaleLowerCase().trim()))&&(!onlyWatched||watched.includes(row.key))&&row.latest.some(signal=>(market==='ALL'||signal.market===market)&&(source==='ALL'||signal.source===source)));
-  const latest=snapshots.at(-1);
-  function toggle(key:string){const next=watched.includes(key)?watched.filter(x=>x!==key):[...watched,key].slice(-100);setWatched(next);try{localStorage.setItem('emg-trend-watch-v1',JSON.stringify(next));}catch{}}
-  return <div className="trend-dashboard">
-    <section className="trend-hero"><div><span className="trend-eyebrow">EMG · EXTERNAL INTELLIGENCE</span><h2>Find the next conversation.</h2><p>Automatic discovery of United States search trends. Review the evidence, then choose an opportunity.</p></div><span className="trend-pill">USA · INTERNAL ONLY</span></section>
-    <div className="trend-stats"><article><strong>{grouped.length}</strong><span>Fresh topics</span></article><article><strong>USA</strong><span>Market monitored</span></article><article><strong>{grouped.filter(x=>x.corroborated).length}</strong><span>Cross-source topic matches</span></article><article><strong>10 min</strong><span>Scheduled collection cadence</span></article></div>
-    {error&&<p role="status" className="trend-notice">{error}</p>}
-    {latest&&<p className="trend-muted">Latest stored collection: {latest.collectedAt}. Graphs accumulate from collection start; they do not reconstruct earlier activity.</p>}
-    <section className="trend-card"><h3>Explore the radar</h3><div className="trend-filters">
-      <label>Search collected topics<input value={query} maxLength={200} placeholder="Food, finance, DIY…" onChange={e=>setQuery(e.target.value)}/></label>
-      <label>Country<select value="US" disabled aria-label="Country"><option value="US">United States only</option></select></label>
-      <label>Source<select value={source} onChange={e=>setSource(e.target.value)}><option value="ALL">All sources</option><option value="google-trends">Google search</option></select></label>
-      <label><input type="checkbox" checked={onlyWatched} onChange={e=>setOnlyWatched(e.target.checked)}/> My watched topics</label>
-    </div><p className="trend-muted">Stars save a filter in this browser. Automatic collection runs for every employee, even when the dashboard is closed.</p>
-    {query.trim()&&<p>Research any topic: <a target="_blank" rel="noreferrer" href={`https://trends.google.com/trends/explore?geo=US&q=${encodeURIComponent(query.trim())}`}>Google Trends</a> · <a target="_blank" rel="noreferrer" href={`https://www.tiktok.com/search?q=${encodeURIComponent(query.trim())}`}>TikTok search</a>. These open source research; they do not add measured data to Loop.</p>}
-    </section>
-    <div className="trend-grid">{filtered.slice(0,100).map(trend=><article className="trend-card" key={trend.key}><div className="trend-title"><h3>{trend.title}</h3><button type="button" aria-label={`${watched.includes(trend.key)?'Unwatch':'Watch'} ${trend.title}`} onClick={()=>toggle(trend.key)}>{watched.includes(trend.key)?'★':'☆'}</button></div>
-      <span className="trend-pill">{trend.corroborated?'Independent source match':'Discovery · needs validation'}</span>
-      <p>{[...new Set(trend.latest.map(row=>row.market==='UNKNOWN'?'Global / unspecified':row.market))].join(' · ')}</p>
-      {trend.latest.filter(row=>(market==='ALL'||row.market===market)&&(source==='ALL'||row.source===source)).map(row=><details open key={row.source+row.market}><summary>{row.source==='google-trends'?'Google search':'Wikipedia'} · {row.market} · #{row.rank}</summary><p>{row.volume??'Volume not supplied'}</p><RankGraph rows={trend.rows.filter(sample=>sample.source===row.source&&sample.market===row.market)}/><a href={row.url} target="_blank" rel="noreferrer">Inspect original source ↗</a><p className="trend-muted">Published {row.publishedAt} · observed {row.observedAt}</p></details>)}
-      <p className="trend-muted">Topic demographics: unavailable from these feeds. Cross-source matches support investigation; they do not establish impending virality.</p>
-    </article>)}</div>
-    {filtered.length===0&&<p className="trend-card">No fresh matching observations. Try a different filter or inspect source health below.</p>}
-    {filtered.length>100&&<p>Showing the first 100 matches. Narrow your search to inspect more.</p>}
-    <section className="trend-card"><h3>Authorized creator audience {creatorName?`· ${creatorName}`:''}</h3><p>Creator Hub audience context for planning content fit. These percentages describe this creator’s audience, and do not measure who is following a particular trend.</p>
-      {audience?<div className="trend-audiences">{(['ages','genders','countries'] as const).map(dimension=><div key={dimension}><h4>{dimension}</h4>{audience[dimension].length?audience[dimension].map(row=><div key={row.label}><span>{row.label} · {(row.percentage*100).toFixed(1)}%</span><meter min={0} max={1} value={row.percentage}/></div>):<p>Not supplied</p>}</div>)}</div>:<p>No authorized demographic snapshot available for your access level or selected creator.</p>}
-    </section>
-    <section className="trend-card"><h3>Source coverage and health</h3><p>Google Trending Now: United States only. International and geographically unspecified observations are excluded, including previously collected history. Wikipedia collection is disabled because its current feed does not establish US geography. TikTok: authorized Creator Hub snapshots and manual research. Platform-wide TikTok trend collection is not yet connected.</p><div className="trend-health">{latest?.runs.filter(run=>run.market==='US').map(run=><p key={run.source+run.market}><strong>{run.source} · {run.market}</strong><span>{run.status} · {run.count} observations · {run.checkedAt}</span></p>)}</div><p>Age, gender, city-level interest, Instagram, Reddit and additional providers require source-specific access and validation. Missing data remains visible as unavailable.</p></section>
-  </div>;
+ const router=useRouter();
+ const [tab,setTab]=useState<'overview'|'research'|'connections'>('overview');
+ const [query,setQuery]=useState(''),[selected,setSelected]=useState(''),[watched,setWatched]=useState<string[]>([]),[onlyWatched,setOnlyWatched]=useState(false);
+ const [now,setNow]=useState(()=>Date.now());
+ useEffect(()=>{const timer=setInterval(()=>{setNow(Date.now());router.refresh();},300_000);return()=>clearInterval(timer);},[router]);
+ useEffect(()=>setNow(Date.now()),[snapshots]);
+ useEffect(()=>{try{const list=JSON.parse(localStorage.getItem('emg-trend-watch-v1')??'[]');if(Array.isArray(list))setWatched(list.filter((x):x is string=>typeof x==='string').slice(0,100));}catch{}},[]);
+ const radar=useMemo(()=>radarPresentation(snapshots,now),[snapshots,now]);
+ const latest=snapshots.at(-1),usRun=latest?.runs.find(run=>run.source==='google-trends'&&run.market==='US');
+ const minutes=latest?Math.max(0,Math.floor((now-Date.parse(latest.collectedAt))/60000)):null;
+ const fresh=minutes!==null&&minutes<20&&usRun?.status==='ok';
+ const filtered=radar.topics.filter(row=>(!query.trim()||row.key.includes(query.trim().toLowerCase()))&&(!onlyWatched||watched.includes(row.key)));
+ const active=filtered.find(row=>row.key===selected)??filtered[0];
+ const chart=active?.samples.flatMap(row=>{const value=searchBucket(row.volume);return value===null?[]:[{time:row.observedAt,value}];})??[];
+ function toggle(key:string){const next=watched.includes(key)?watched.filter(row=>row!==key):[...watched,key].slice(-100);setWatched(next);try{localStorage.setItem('emg-trend-watch-v1',JSON.stringify(next));}catch{}}
+ function showTopic(key:string){setSelected(key);setQuery('');setOnlyWatched(false);setTab('overview');}
+ return <div className="radar">
+  <header className="radar-header"><div><div className="radar-eyebrow">EMG OPPORTUNITY RADAR · UNITED STATES</div><h2>What deserves your attention?</h2><p>Discover a topic. Understand the evidence. Decide what to explore.</p></div><div className={`radar-status ${fresh?'is-live':''}`}><i/>{fresh?'Collecting automatically':'Check data freshness'}<small>{minutes===null?'No collection yet':`Last collection ${minutes} min ago`} · every 10 min</small></div></header>
+  <div className="radar-tabs" role="tablist" aria-label="Trend workspace">{([['overview','Overview'],['research','Research a topic'],['connections','Data connections']] as const).map(([key,label])=><button key={key} role="tab" aria-selected={tab===key} onClick={()=>setTab(key)}>{label}</button>)}</div>
+  {error&&<div className="radar-alert" role="status">{error}</div>}
+  {tab==='overview'&&<>
+   <section className="radar-readout"><div className="radar-readout-icon">↗</div><div><span>THE QUICK READ</span><h3>{radar.topics.length?`${radar.topics.length} US search topics are on your radar.`:'Waiting for current US search topics.'}</h3><p>{radar.withHistory} have repeated observations for charts. These are search-interest leads; TikTok momentum and creator fit still need validation.</p></div><button onClick={()=>setTab('connections')}>See data coverage →</button></section>
+   <div className="radar-kpis"><article><span>Topics being watched</span><strong>{radar.topics.length}</strong><small>US search signals seen within the last hour</small></article><article><span>Topics with chart history</span><strong>{radar.withHistory}</strong><small>At least two stored observations</small></article><article><span>Live discovery sources</span><strong>{usRun?.status==='ok'?1:0}<em> / 3 planned</em></strong><small>Google search · TikTok and YouTube pending</small></article><article><span>TikTok validation</span><strong className="radar-pending">Not connected</strong><small>Account access is separate from trend discovery</small></article></div>
+   <div className="radar-charts"><section className="radar-card"><div className="radar-section-head"><div><span className="radar-eyebrow">COMPARE CURRENT SIGNALS</span><h3>Largest reported search buckets</h3></div><span className="radar-tag">Google · USA</span></div><p className="radar-help">Approximate minimum search counts reported in the feed. These are leads to investigate, not a popularity score.</p>
+    <BarChart rows={radar.topics.filter(row=>row.searchLevel!==null).slice(0,6).map(row=>({label:row.title,value:row.searchLevel!,display:row.samples.at(-1)?.volume??'Unavailable'}))}/>{!radar.topics.length&&<p>No current measurements available.</p>}
+   </section><section className="radar-card"><span className="radar-eyebrow">HOW MUCH HISTORY DO WE HAVE?</span><h3>Chart readiness</h3><DonutChart label="US topics" center={String(radar.topics.length)} segments={[{label:'Repeated observations',value:radar.withHistory,color:colors[0]!},{label:'First observation only',value:radar.withoutHistory,color:colors[2]!}]}/><p className="radar-help">This is the makeup of Loop’s collected evidence, not audience share or market share.</p></section></div>
+   <section className="radar-card"><div className="radar-section-head"><div><span className="radar-eyebrow">LOOK INSIDE A TOPIC</span><h3>Search-interest history</h3></div><label className="radar-select-label">Choose topic<select value={active?.key??''} onChange={e=>setSelected(e.target.value)}>{filtered.map(row=><option key={row.key} value={row.key}>{row.title}</option>)}</select></label></div>
+    {active?<><div className="radar-feature-title"><h4>{active.title}</h4><span className="radar-tag">{active.samples.at(-1)?.volume??'No search count supplied'}</span><button className="radar-star" onClick={()=>toggle(active.key)} aria-label={`${watched.includes(active.key)?'Unwatch':'Watch'} ${active.title}`}>{watched.includes(active.key)?'★ Saved':'☆ Watch topic'}</button></div><LineChart points={chart} label={`${active.title}: reported US search level over time`}/><div className="radar-explain"><strong>How to read this:</strong> a higher line means the feed reported a higher search bucket. Google does not supply comparable measurement windows here, so this chart cannot establish a growth percentage or predict virality.</div><div className="radar-topic-footer"><span>First recorded by Loop: {active.firstSeen?localTime(active.firstSeen):'Unknown'} ET</span><a href={active.samples.at(-1)!.url} target="_blank" rel="noreferrer">Open Google’s full graph ↗</a></div></>:<p>Choose a current topic once collection is available.</p>}
+   </section>
+   <section className="radar-card"><div className="radar-section-head"><h3>Topics to investigate</h3><button onClick={()=>setTab('research')}>Search all topics →</button></div><div className="radar-topic-list">{radar.topics.slice(0,8).map(row=><button className={active?.key===row.key?'is-selected':''} key={row.key} onClick={()=>showTopic(row.key)}><span>{row.title}<small>{row.hasHistory?'History available':'New observation in Loop'} · US searches</small></span><strong>{row.samples.at(-1)?.volume??'No count'} ↗</strong></button>)}</div></section>
+   <section className="radar-card"><div className="radar-section-head"><div><span className="radar-eyebrow">WHO COULD THIS FIT?</span><h3>Creator audience {creatorName?`· ${creatorName}`:''}</h3></div><span className="radar-tag">Creator Hub context</span></div><p className="radar-help">Authorized account demographics describe this creator’s audience. They do not describe the audience of a trending topic.</p>
+    {audience&&audience.genders.length>0?<div className="radar-audience"><DonutChart label="gender %" center="Audience" segments={audience.genders.map((row,i)=>({label:row.label,value:row.percentage*100,color:colors[i%colors.length]!}))}/><div><h4>Age distribution</h4>{audience.ages.length?audience.ages.map(row=><div className="radar-age" key={row.label}><span>{row.label}</span><meter min="0" max="1" value={row.percentage}/><strong>{(row.percentage*100).toFixed(1)}%</strong></div>):<p>Age breakdown not supplied.</p>}</div></div>:<div className="radar-connection-empty"><strong>No demographic chart available for this selection.</strong><p>Connect or refresh an authorized creator’s audience report in Creator Hub. Loop will show the measured breakdown here when supplied.</p></div>}
+   </section>
+  </>}
+  {tab==='research'&&<section className="radar-card radar-research"><span className="radar-eyebrow">MANUAL RESEARCH · USA</span><h3>What do you want to explore?</h3><p>Search Loop’s collected topics, or open the original platforms for a topic that hasn’t appeared in the feed.</p><label>Topic<input value={query} onChange={e=>setQuery(e.target.value)} maxLength={200} placeholder="Try meal prep, fishing, Warren Buffett…"/></label><label className="radar-check"><input type="checkbox" checked={onlyWatched} onChange={e=>setOnlyWatched(e.target.checked)}/> Only my watched topics</label>
+   {query.trim()&&<div className="radar-research-links"><a target="_blank" rel="noreferrer" href={`https://trends.google.com/trends/explore?geo=US&q=${encodeURIComponent(query.trim())}`}>Research US search interest ↗</a><a target="_blank" rel="noreferrer" href={`https://www.tiktok.com/search?q=${encodeURIComponent(query.trim())}`}>Research on TikTok ↗</a><p>TikTok research opens its own website and may show non-US content. Only verified US observations are included in this dashboard.</p></div>}
+   <h4>{filtered.length} matching topics in Loop</h4><div className="radar-topic-list">{filtered.map(row=><button key={row.key} onClick={()=>showTopic(row.key)}><span>{row.title}<small>{row.samples.length} recorded observations · USA</small></span><strong>View graph →</strong></button>)}</div>{filtered.length===0&&<p>No collected match. Use the research links above. Arbitrary-topic historical data requires a fuller data API.</p>}
+  </section>}
+  {tab==='connections'&&<section className="radar-card"><span className="radar-eyebrow">BETTER EVIDENCE, BETTER DECISIONS</span><h3>What powers the radar—and what’s missing</h3><p>One live discovery feed is not sufficient to validate a TikTok opportunity. This panel separates current coverage from the connections needed next.</p><div className="radar-connections">
+   <article><span className="radar-tag">{fresh?'LIVE':'CHECK STATUS'}</span><h4>Google search discovery</h4><p>US Trending Now feed, collected every ten minutes. Approximate search buckets and observed history.</p><small>Latest source status: {usRun?.status??'No run recorded'}.</small></article>
+   <article><span className="radar-tag radar-tag--pending">ACCESS REQUIRED</span><h4>Full Google Trends history</h4><p>Needed for arbitrary-topic research, consistently scaled history and regional comparisons. Official API access requires alpha approval.</p><a href="https://developers.google.com/search/apis/trends" target="_blank" rel="noreferrer">Review official API access ↗</a></article>
+   <article><span className="radar-tag radar-tag--pending">NOT CONNECTED TO RADAR</span><h4>TikTok trend discovery</h4><p>Needed for hashtag, sound and video momentum. Creator Hub’s account connection does not provide a platform-wide discovery stream.</p><a href="https://ads.tiktok.com/business/creativecenter/" target="_blank" rel="noreferrer">Open Creative Center research ↗</a></article>
+   <article><span className="radar-tag radar-tag--pending">NOT CONNECTED TO RADAR</span><h4>YouTube US popularity charts</h4><p>An additional video signal via the YouTube Data API, using a US chart. It measures a different platform and cannot prove TikTok momentum.</p><a href="https://developers.google.com/youtube/data/reference/rest/v3/videos/list" target="_blank" rel="noreferrer">Review official API ↗</a></article>
+  </div><div className="radar-explain"><strong>AI opportunity briefs:</strong> broader validated signals, creator context and outcome tracking still need integration. The quick read above summarizes measured coverage; it is not an AI forecast. Age, gender and state-level trend audience data will stay unavailable until a source actually supplies it.</div></section>}
+ </div>;
 }

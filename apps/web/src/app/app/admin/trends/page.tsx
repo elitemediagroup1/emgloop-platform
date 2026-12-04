@@ -19,9 +19,11 @@ export default async function TrendsPage({ searchParams }: { searchParams: { cre
   const videos = snapshot?.report?.videos.slice(0, 25).flatMap(video => video.views === null ? [] :
     [{ id: video.id, caption: video.caption.slice(0, 200), views: video.views }]) ?? [];
   return <LoopPage label="Trend Intelligence">
-    <PageHead trail={[{ label: 'Trend Intelligence' }]} title="Trend Intelligence" subtitle="Automated discovery, audience context and historical replay" />
+    <PageHead trail={[{ label: 'Trend Intelligence' }]} title="Trend Intelligence" subtitle="USA opportunity radar · search signals and creator context" />
     <AutomatedTrends snapshots={discovery.snapshots} error={discovery.error} audience={snapshot?.report?.audience?.reached ?? null} creatorName={selected?.displayName}/>
+    <details className="loop-panel"><summary>Advanced tools · creator snapshots and historical replay</summary>
     <TrendWorkspace roster={roster.map(({id, displayName}) => ({id, displayName}))} selected={selected?.id}
       observedAt={snapshot?.report && snapshot.lastReadAt ? snapshot.lastReadAt.toISOString() : null} videos={videos} />
+    </details>
   </LoopPage>;
 }
