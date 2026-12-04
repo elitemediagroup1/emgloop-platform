@@ -1,0 +1,40 @@
+import { TREND_DEPLOY_CONTEXT } from './deploy-context';
+import { getStore } from '@netlify/blobs';
+import { collectPublicSignals, type PublicSnapshot } from './public-signals';
+
+function archive() {
+  // Production is shared across deploys. Previews get an isolated, read-only empty store.
+  const context=TREND_DEPLOY_CONTEXT;
+  if(context!=='production')throw Error('TREND_ARCHIVE_PREVIEW_DISABLED');
+  return getStore({name:'external-trends-public-v1',consistency:'strong'});
+}
+export async function archivePublicSignals(now = new Date()) {
+  if(TREND_DEPLOY_CONTEXT!=='production')return {status:'disabled-outside-production'};
+  const store=archive();
+  const snapshot=await collectPublicSignals(now);
+  if(snapshot.runs.every(run=>run.status!=='ok')) {
+    await store.setJSON('health',snapshot.runs);
+    return {status:'sources-unavailable'};
+  }
+  const hour=now.toISOString().slice(0,13);
+  await store.setJSON(`hours/${hour}`,snapshot,{onlyIfNew:true});
+  await store.setJSON('latest',snapshot);
+  await store.setJSON('health',snapshot.runs);
+  // Bounded retention: delete the oldest hourly archive as the clock advances.
+  const expired=new Date(now.getTime()-30*86400_000).toISOString().slice(0,13);
+  await store.delete(`hours/${expired}`);
+  return {status:'collected',count:snapshot.signals.length,sources:snapshot.runs};
+}
+export async function readPublicArchive(now = new Date()): Promise<{snapshots:PublicSnapshot[]; error:string|null}> {
+  try {
+    const store=archive();
+    const latest=await store.get('latest',{type:'json'}) as PublicSnapshot|null;
+    if(!latest)return {snapshots:[],error:'Awaiting the first scheduled collection.'};
+    // 24 hourly samples; shared public data never contains tenant/creator information.
+    const history = await Promise.all(Array.from({length:24},(_,offset)=>store.get(`hours/${new Date(now.getTime()-offset*3600_000).toISOString().slice(0,13)}`,{type:'json'}) as Promise<PublicSnapshot|null>));
+    history.reverse();
+    const health=await store.get('health',{type:'json'}) as PublicSnapshot['runs']|null;
+    if(health)latest.runs=health;
+    return {snapshots:[...history.filter((row):row is PublicSnapshot=>row!==null),latest],error:null};
+  } catch {return {snapshots:[],error:'Trend archive unavailable. Source collection status cannot be confirmed.'};}
+}
