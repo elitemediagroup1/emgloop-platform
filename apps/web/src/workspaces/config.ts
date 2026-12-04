@@ -334,6 +334,7 @@ export const LOOP_NAV: ShellConfig = {
         // managed creators, each creator's operating view, and the edit-request queue.
         // Productions themselves are Work OS work and open under WORK, not here.
         { href: '/app/admin/creator-hub', label: 'Creators', icon: 'star', workspace: 'ADMIN', folded: true },
+        { href: '/app/admin/trends', label: 'Trend Intelligence', icon: 'chart', workspace: 'ADMIN', folded: true },
       ],
     },
     {
