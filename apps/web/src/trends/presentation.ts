@@ -9,7 +9,9 @@ export function radarPresentation(snapshots:PublicSnapshot[],asOf:number) {
   const topics=groupPublicSignals(snapshots,asOf).map(topic=>{
     const samples=topic.rows.filter(row=>row.source==='google-trends').sort((a,b)=>a.observedAt.localeCompare(b.observedAt));
     const latest=samples.at(-1);
-    return {...topic,samples,searchLevel:searchBucket(latest?.volume??null),firstSeen:samples[0]?.observedAt??null,
+    const news=latest?.news??[];
+    const summary=news.length?`Current reporting centers on: ${news[0]!.title}${news[0]!.title.match(/[.!?]$/)?'':'.'}${news[1]?` Also in the coverage: ${news[1].title}${news[1].title.match(/[.!?]$/)?'':'.'}`:''}`:'No news context was supplied with this observation yet. The reason for the search spike has not been established.';
+    return {...topic,samples,news,summary,searchLevel:searchBucket(latest?.volume??null),firstSeen:samples[0]?.observedAt??null,
       hasHistory:new Set(samples.map(row=>row.observedAt)).size>1};
   }).filter(topic=>topic.samples.length>0).sort((a,b)=>(b.searchLevel??-1)-(a.searchLevel??-1)||a.title.localeCompare(b.title));
   return {topics,withHistory:topics.filter(topic=>topic.hasHistory).length,withoutHistory:topics.filter(topic=>!topic.hasHistory).length};

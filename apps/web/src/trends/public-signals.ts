@@ -1,6 +1,7 @@
 // Public demand signals only. Creator/account data never enters this shared archive.
 export const MARKETS = ['US'] as const;
-export type PublicSignal = { topic: string; source: 'google-trends' | 'wikipedia'; market: string; rank: number; volume: string | null; observedAt: string; publishedAt: string; url: string };
+export type TrendNews = { title:string; source:string; url:string };
+export type PublicSignal = { topic: string; source: 'google-trends' | 'wikipedia'; market: string; rank: number; volume: string | null; observedAt: string; publishedAt: string; url: string; news?: TrendNews[] };
 export type SourceRun = { source: string; market: string; status: 'ok' | 'unavailable' | 'rate-limited'; count: number; checkedAt: string };
 export type PublicSnapshot = { version: 1; collectedAt: string; signals: PublicSignal[]; runs: SourceRun[] };
 export const normalizeTopic = (text: string) => text.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[_\s]+/g, ' ').trim();
@@ -13,8 +14,15 @@ export function parseGoogleFeed(xml: string, market: string, observedAt: string)
     const topic = decode(/<title>([\s\S]*?)<\/title>/.exec(item)?.[1] ?? '').trim();
     const date = Date.parse(/<pubDate>([^<]+)<\/pubDate>/.exec(item)?.[1] ?? '');
     if (!topic || topic.length > 200 || !Number.isFinite(date) || date > Date.parse(observedAt)) continue;
+    const news:TrendNews[]=[];
+    for(const entry of [...item.matchAll(/<ht:news_item>([\s\S]*?)<\/ht:news_item>/g)].slice(0,5)){
+      const field=(tag:string)=>decode(new RegExp(`<ht:${tag}>([\\s\\S]*?)<\\/ht:${tag}>`).exec(entry[1]!)?.[1]??'').replace(/<[^>]*>/g,'').trim();
+      const title=field('news_item_title'),source=field('news_item_source'),rawUrl=field('news_item_url');
+      try{const url=new URL(rawUrl);if(url.protocol!=='https:'||url.username||url.password||rawUrl.length>2000||!title||title.length>400||news.some(row=>row.url===url.href))continue;
+        news.push({title,source:source.slice(0,100)||url.hostname,url:url.href});}catch{}
+    }
     result.push({topic, source:'google-trends', market, rank:result.length + 1, volume: /<ht:approx_traffic>([^<]{1,30})<\/ht:approx_traffic>/.exec(item)?.[1] ?? null,
-      observedAt, publishedAt:new Date(date).toISOString(), url:`https://trends.google.com/trends/explore?geo=${market}&q=${encodeURIComponent(topic)}`});
+      news, observedAt, publishedAt:new Date(date).toISOString(), url:`https://trends.google.com/trends/explore?geo=${market}&q=${encodeURIComponent(topic)}`});
   }
   return result;
 }
