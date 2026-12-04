@@ -1,5 +1,5 @@
 // Public demand signals only. Creator/account data never enters this shared archive.
-export const MARKETS = ['US', 'GB', 'CA', 'AU', 'IN'] as const;
+export const MARKETS = ['US'] as const;
 export type PublicSignal = { topic: string; source: 'google-trends' | 'wikipedia'; market: string; rank: number; volume: string | null; observedAt: string; publishedAt: string; url: string };
 export type SourceRun = { source: string; market: string; status: 'ok' | 'unavailable' | 'rate-limited'; count: number; checkedAt: string };
 export type PublicSnapshot = { version: 1; collectedAt: string; signals: PublicSignal[]; runs: SourceRun[] };
@@ -21,9 +21,7 @@ export function parseGoogleFeed(xml: string, market: string, observedAt: string)
 export async function collectPublicSignals(now: Date, request: typeof fetch = fetch): Promise<PublicSnapshot> {
   const collectedAt = now.toISOString();
   const targets: {source:string;market:string;url:string}[] = MARKETS.map(market => ({source:'google-trends',market,url:`https://trends.google.com/trending/rss?geo=${market}`}));
-  // Daily Wikipedia demand is independent of Google search; language is NOT geography.
-  const day = new Date(now.getTime() - 48 * 3600_000).toISOString().slice(0,10);
-  targets.push({source:'wikipedia', market:'UNKNOWN', url:`https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia.org/all-access/${day.replaceAll('-','/')}`});
+  // Only country-qualified US signals belong in the internal radar.
   const batches = await Promise.all(targets.map(async target => {
     const run: SourceRun = {source:target.source,market:target.market,status:'unavailable',count:0,checkedAt:collectedAt};
     try {
@@ -37,17 +35,7 @@ export async function collectPublicSignals(now: Date, request: typeof fetch = fe
       if (!response?.ok) return {signals:[],run};
       const body = await response.text();
       if (body.length > 1_000_000) return {signals:[],run};
-      let signals: PublicSignal[];
-      if (target.source === 'google-trends') signals=parseGoogleFeed(body,target.market,collectedAt);
-      else {
-        const data=JSON.parse(body);
-        const articles=data?.items?.[0]?.articles;
-        if (!Array.isArray(articles)) return {signals:[],run};
-        signals=articles.slice(0,100).flatMap((row: {article?:unknown;rank?:unknown;views?:unknown}) => {
-          if(typeof row.article!=='string'||row.article.length>200||row.article.includes(':')||row.article==='Main_Page'||!Number.isSafeInteger(row.rank)||!Number.isSafeInteger(row.views))return [];
-          return [{topic:row.article.replaceAll('_',' '),source:'wikipedia' as const,market:'UNKNOWN',rank:row.rank as number,volume:`${row.views} daily page views`,publishedAt:day+'T00:00:00.000Z',observedAt:collectedAt,url:`https://en.wikipedia.org/wiki/${encodeURIComponent(row.article)}`}];
-        });
-      }
+      const signals = parseGoogleFeed(body,target.market,collectedAt);
       run.status='ok';run.count=signals.length;return {signals,run};
     } catch {return {signals:[],run};}
   }));
@@ -58,7 +46,7 @@ export function groupPublicSignals(snapshots: PublicSnapshot[], asOf: number) {
   const visible=snapshots.filter(row=>Date.parse(row.collectedAt)<=asOf).sort((a,b)=>a.collectedAt.localeCompare(b.collectedAt));
   const topics=new Map<string, PublicSignal[]>();
   for(const snapshot of visible) for(const signal of snapshot.signals) {
-    if(Date.parse(signal.observedAt)>asOf)continue;
+    if(signal.market!=='US'||Date.parse(signal.observedAt)>asOf)continue;
     const key=normalizeTopic(signal.topic);
     const rows=topics.get(key)??[];
     if(!rows.some(row=>row.source===signal.source&&row.market===signal.market&&row.observedAt===signal.observedAt))rows.push(signal);

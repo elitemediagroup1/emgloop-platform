@@ -8,24 +8,26 @@ test('retains source volume buckets without inventing precise search metrics',()
  assert.deepEqual(parseGoogleFeed(feed.replace('11:00','13:00'),'US',time),[]);
  assert.throws(()=>parseGoogleFeed('not XML','US',time));
 });
-test('regional duplication is not independent source corroboration; replay excludes future availability',()=>{
+test('USA radar excludes international and unknown geography, including archived snapshots',()=>{
  const rows=parseGoogleFeed(feed,'US',time);const snapshot:PublicSnapshot={version:1,collectedAt:time,runs:[],signals:[...rows,...rows.map(row=>({...row,market:'CA'}))]};
  assert.equal(groupPublicSignals([snapshot],Date.parse(time)-1).length,0);
- assert.equal(groupPublicSignals([snapshot,snapshot],Date.parse(time))[0]?.rows.length,2);
+ assert.equal(groupPublicSignals([snapshot,snapshot],Date.parse(time))[0]?.rows.length,1);
  assert.equal(groupPublicSignals([snapshot],Date.parse(time))[0]?.corroborated,false);
  snapshot.signals.push({...rows[0]!,source:'wikipedia',market:'UNKNOWN'});
- assert.equal(groupPublicSignals([snapshot],Date.parse(time))[0]?.corroborated,true);
+ assert.equal(groupPublicSignals([snapshot],Date.parse(time))[0]?.corroborated,false);
  assert.equal(groupPublicSignals([snapshot],Date.parse(time)+3600_000).length,0);
 });
-test('source failures are isolated and rate limiting defers instead of hammering providers',async()=>{
- let count=0;
- const request: typeof fetch=async input=>{
-  count++;
-  if(String(input).includes('geo=US'))return new Response(feed);
-  if(String(input).includes('geo=CA'))throw Error('offline');
-  return new Response('',{status:429});
- };
+test('collector requests only US data and defers rate limits',async()=>{
+ const requested: string[]=[];
+ const request: typeof fetch=async input=>{requested.push(String(input));return new Response('',{status:429});};
  const snapshot=await collectPublicSignals(new Date(time),request);
- assert.equal(count,6);assert.equal(snapshot.signals.length,1);assert.equal(snapshot.runs.filter(row=>row.status==='rate-limited').length,4);
- assert.equal(snapshot.runs.find(row=>row.market==='CA')?.status,'unavailable');
+ assert.deepEqual(requested,['https://trends.google.com/trending/rss?geo=US']);
+ assert.equal(snapshot.signals.length,0);
+ assert.deepEqual(snapshot.runs.map(row=>[row.market,row.status]),[['US','rate-limited']]);
+});
+test('US source retries a server failure once and records a successful observation',async()=>{
+ let calls=0;
+ const request:typeof fetch=async()=>++calls===1?new Response('',{status:503}):new Response(feed);
+ const snapshot=await collectPublicSignals(new Date(time),request);
+ assert.equal(calls,2);assert.equal(snapshot.signals.length,1);assert.equal(snapshot.signals[0]?.market,'US');
 });
