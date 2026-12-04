@@ -11,11 +11,12 @@
     "test": "tsx --tsconfig tsconfig.test.json --test test/*.test.tsx"
   },
   "dependencies": {
-    "@emgloop/database": "*",
-    "@emgloop/shared": "*",
-    "@emgloop/providers": "*",
     "@emgloop/brain": "*",
+    "@emgloop/database": "*",
     "@emgloop/intelligence": "*",
+    "@emgloop/providers": "*",
+    "@emgloop/shared": "*",
+    "@netlify/blobs": "^11.1.12",
     "next": "^14.2.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

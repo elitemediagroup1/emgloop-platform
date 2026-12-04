@@ -184,6 +184,7 @@ describe('Grouping', () => {
       ['Live Operations', '/crm/live/activity'], ['Live Calls', '/crm/live/calls'], ['Websites', '/crm/live/websites'],
       ['Creators', '/app/admin/creator-hub'],
       ['Trend Intelligence', '/app/admin/trends'],
+      ['Trend Intelligence', '/app/employee/trends'],
     ]);
     // Accounting is its own domain surfaced contextually (C-01): no global entry while it is not built.
     assert.equal(items.some((i) => /accounting/i.test(i.href + i.label)), false);
@@ -353,7 +354,7 @@ describe('Navigation follows the authority each page enforces', () => {
       ['CRM', crm],
       ['Work', ['My Work']],
       ['Intelligence', intelligence],
-      ['Operations', operations],
+      ['Operations', [...operations, 'Trend Intelligence ▸']],
       ['Administration', ['AI Employees ▸']],
     ]);
     assert.deepEqual(labels(navForRole('AI_EMPLOYEE')), [
@@ -364,7 +365,7 @@ describe('Navigation follows the authority each page enforces', () => {
       ['CRM', crm.filter((l) => !['People', 'Relationships', 'Opportunities', 'Intake & Qualification', 'Identity Review ▸'].includes(l))],
       ['Work', ['My Work']],
       ['Intelligence', intelligence],
-      ['Operations', operations],
+      ['Operations', [...operations, 'Trend Intelligence ▸']],
       ['Administration', ['AI Employees ▸']],
     ]);
     for (const role of ['EMPLOYEE', 'AI_EMPLOYEE']) {
