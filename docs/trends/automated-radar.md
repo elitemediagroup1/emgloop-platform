@@ -24,3 +24,9 @@ This release is an automated public-demand radar, not complete platform-wide Tik
 ## Verification
 
 Secret-free tests cover feed validation, time gating, duplicate observations, source independence, stale expiry, adapter failure and 429 handling. Existing shell tests cover role routing. A live read-only adapter smoke test returned data from all six feeds. Production verification must additionally confirm the deployed scheduler writes the archive and the authenticated dashboard reads it.
+
+## Visual overview (December 4)
+
+The main workspace now separates Overview, Research a topic, and Data connections. It replaces the repeated open feed cards with a short factual readout, a search-bucket comparison bar chart, a chart-readiness donut, and a selected-topic history line chart. Feed position is no longer drawn as momentum. Counts remain approximate provider lower bounds, with unknown measurement windows made explicit. A gender donut and age breakdown appear only when authorized creator audience data exists. Raw JSON replay is collapsed under Advanced tools.
+
+These visuals do not add external data or an AI forecasting model. The source panel makes outstanding connections explicit: full Google Trends access (official alpha), commercial TikTok trend discovery, and YouTube US popularity charts. Platform-wide demographic and geographic breakdowns require provider support. Public Research API eligibility is not a commercial integration route for EMG; TikTok's official FAQ excludes commercial users.
