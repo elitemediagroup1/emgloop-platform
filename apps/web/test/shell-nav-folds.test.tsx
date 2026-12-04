@@ -72,7 +72,7 @@ describe('The fold model is data in the one registry', () => {
       }],
       ['Operations', null, [], {
         key: 'operations-operations', id: 'loop-fold-operations-operations', label: 'Operations', count: 4,
-        items: ['Live Operations', 'Live Calls', 'Websites', 'Creators'], activeInside: false,
+        items: ['Live Operations', 'Live Calls', 'Websites', 'Creators', 'Trend Intelligence'], activeInside: false,
       }],
       ['Administration', null, [], {
         key: 'administration-administration', id: 'loop-fold-administration-administration', label: 'Administration', count: 7,
