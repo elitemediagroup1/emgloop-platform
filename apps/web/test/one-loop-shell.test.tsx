@@ -183,6 +183,7 @@ describe('Grouping', () => {
     assert.deepEqual(LOOP_NAV.nav[4]!.items.map((i) => [i.label, i.href]), [
       ['Live Operations', '/crm/live/activity'], ['Live Calls', '/crm/live/calls'], ['Websites', '/crm/live/websites'],
       ['Creators', '/app/admin/creator-hub'],
+      ['Trend Intelligence', '/app/admin/trends'],
     ]);
     // Accounting is its own domain surfaced contextually (C-01): no global entry while it is not built.
     assert.equal(items.some((i) => /accounting/i.test(i.href + i.label)), false);
