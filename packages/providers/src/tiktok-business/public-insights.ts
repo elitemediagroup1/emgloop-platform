@@ -137,7 +137,10 @@ export class TtoPublicApi {
         for (const [k, v] of Object.entries(params))
             url.searchParams.set(k, v);
         try {
-            const res = await this.request(url.toString(), { headers: { 'Access-Token': accessToken }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) });
+            const options: RequestInit & { cache: 'no-store' } = {
+                headers: { 'Access-Token': accessToken }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000),
+            };
+            const res = await this.request(url.toString(), options);
             if (res.status === 429)
                 throw new TtoReadError('RATE_LIMITED');
             if ([401, 403].includes(res.status))
