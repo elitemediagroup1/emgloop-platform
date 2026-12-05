@@ -1,3 +1,4 @@
+import { probeTikTokDiscovery } from '../../../../tiktok-business/runtime';
 import { requireSession } from '../../../../auth/guard';
 import WorkspaceShell from '../../../../workspaces/WorkspaceShell';
 import { LoopPage, PageHead } from '../../_loop-os/record';
@@ -24,7 +25,7 @@ const messages: Record<string, string> = {
   NOT_CONFIGURED: 'The Business API app is not configured on this deployment.',
   FAILED: 'Authorization could not be completed. Nothing from this attempt was published.',
 };
-export default async function BusinessTikTokPage({ searchParams }: { searchParams?: { outcome?: string } }) {
+export default async function BusinessTikTokPage({ searchParams }: { searchParams?: { outcome?: string; discovery?: string } }) {
   const session = await requireSession();
   const p = await businessPrincipal();
   const kind = session.systemRole === 'CREATOR' ? 'CREATOR' : 'TTO';
@@ -38,6 +39,16 @@ export default async function BusinessTikTokPage({ searchParams }: { searchParam
   if(permitted && p && kind==='TTO') { try { roster=await ttoMediaRepository().roster(p); importsReady=true; if(status?.status==='CONNECTED')accounts=await ttoMediaService().choices(p); } catch { /* no secret or provider body is rendered */ } }
   const configured = !!readBusinessEnvironment(kind);
   const connected = status?.status === 'CONNECTED' && (!status.expiresAt || +status.expiresAt > Date.now());
+  const discovery = kind === 'TTO' && permitted && connected && searchParams?.discovery === 'check'
+    ? await probeTikTokDiscovery() : null;
+  const discoveryMessages = {
+    VERIFIED: 'TikTok returned US hashtag trends for this authorization.',
+    EMPTY: 'TikTok accepted the request but returned no US hashtag trends.',
+    NO_ADVERTISER: 'This grant includes no TikTok Ads account. Creator Marketplace access is active.',
+    PERMISSION_REQUIRED: 'TikTok denied Discovery access for this grant.',
+    NO_CONNECTION: 'No eligible TikTok authorization was found.',
+    UNAVAILABLE: 'The Discovery check could not finish. Try again shortly.',
+  };
   return <WorkspaceShell session={session}><LoopPage label="TikTok One"><PageHead trail={[{ label: 'Home', href: '/app' }, { label: 'TikTok One' }]} title="TikTok One connection" subtitle={kind === 'TTO' ? 'Connect your agency’s TikTok One authorization.' : 'Authorize your own TikTok creator account.'} />
     {searchParams?.outcome && messages[searchParams.outcome] ? <p role="status">{messages[searchParams.outcome]}</p> : null}
     {!permitted ? <p>Your account cannot manage this connection.</p> : <section className="loop-card">
@@ -46,7 +57,7 @@ export default async function BusinessTikTokPage({ searchParams }: { searchParam
       {!configured ? <p>TikTok app approval and server configuration are still required.</p> : null}
       {configured && migrated && !connected ? <form action={kind === 'TTO' ? connectTto : connectBusinessCreator}><button type="submit">Authorize with TikTok</button></form> : null}
       {status?.status === 'CONNECTED' ? <form action={kind === 'TTO' ? disconnectTto : disconnectBusinessCreator}><button type="submit">Disconnect from Loop</button></form> : null}
-      {kind==='TTO' && connected ? <><h3>Creator content imports</h3><p>Public TikTok profile, video thumbnails and metrics refresh automatically. Creators must have an exact TikTok handle in their Loop profile and be available in TikTok One’s marketplace. No additional creator login is needed for this public data.</p>{!importsReady?<p>Content import database setup is pending.</p>:null}{accounts.length>0?<form action={selectTtoSource}><label>TikTok One source <select name="accountId" required>{accounts.map(id=><option key={id} value={id}>{id}</option>)}</select></label><button type="submit">Use this source</button></form>:<p>Authorized marketplace accounts are unavailable. Check the approved public insights permissions.</p>}{importsReady?<ul className="ch-list">{roster.map(row=><li key={row.id}><strong>{row.displayName}</strong><p>{profileTtoHandle(row.preferences)?`@${profileTtoHandle(row.preferences)}`:'Add a TikTok handle in their profile'} · {row.ttoSnapshot?.lastReadAt?'Public report saved':'No public report saved'}{row.ttoSnapshot?.lastFailure?` · ${row.ttoSnapshot.lastFailure}`:''}</p><form action={refreshTtoCreator}><input type="hidden" name="profileId" value={row.id}/><button type="submit">Update content</button></form></li>)}</ul>:null}</>:null}
+      {kind==='TTO' && connected ? <><h3>TikTok Discovery</h3><a href="?discovery=check">Test US hashtag access</a>{discovery && <p role="status">{discoveryMessages[discovery]}</p>}<h3>Creator content imports</h3><p>Public TikTok profile, video thumbnails and metrics refresh automatically. Creators must have an exact TikTok handle in their Loop profile and be available in TikTok One’s marketplace. No additional creator login is needed for this public data.</p>{!importsReady?<p>Content import database setup is pending.</p>:null}{accounts.length>0?<form action={selectTtoSource}><label>TikTok One source <select name="accountId" required>{accounts.map(id=><option key={id} value={id}>{id}</option>)}</select></label><button type="submit">Use this source</button></form>:<p>Authorized marketplace accounts are unavailable. Check the approved public insights permissions.</p>}{importsReady?<ul className="ch-list">{roster.map(row=><li key={row.id}><strong>{row.displayName}</strong><p>{profileTtoHandle(row.preferences)?`@${profileTtoHandle(row.preferences)}`:'Add a TikTok handle in their profile'} · {row.ttoSnapshot?.lastReadAt?'Public report saved':'No public report saved'}{row.ttoSnapshot?.lastFailure?` · ${row.ttoSnapshot.lastFailure}`:''}</p><form action={refreshTtoCreator}><input type="hidden" name="profileId" value={row.id}/><button type="submit">Update content</button></form></li>)}</ul>:null}</>:null}
       <p>This setup does not publish posts, create ads, send invitations or manage payments.</p>
       {kind === 'TTO' ? <><h3>App registration callback paths</h3><p>Advertiser: <code>{BUSINESS_CALLBACKS.TTO}</code></p><p>TikTok account holder: <code>{BUSINESS_CALLBACKS.CREATOR}</code></p></> : null}
     </section>}
