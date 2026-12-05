@@ -137,7 +137,7 @@ export class TtoPublicApi {
         for (const [k, v] of Object.entries(params))
             url.searchParams.set(k, v);
         try {
-            const res = await this.request(url.toString(), { headers: { 'Access-Token': accessToken }, redirect: 'error', signal: AbortSignal.timeout(8000) });
+            const res = await this.request(url.toString(), { headers: { 'Access-Token': accessToken }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) });
             if (res.status === 429)
                 throw new TtoReadError('RATE_LIMITED');
             if ([401, 403].includes(res.status))
@@ -157,6 +157,28 @@ export class TtoPublicApi {
                 throw e;
             throw new TtoReadError('UNAVAILABLE');
         }
+    }
+    async probeUsHashtags(accessToken: string) {
+        const accounts = await this.get('oauth2/advertiser/get', accessToken, {
+            app_id: this.config.appId, secret: this.config.secret,
+        });
+        if (!Array.isArray(accounts.list)) throw new TtoReadError('INVALID_RESPONSE');
+        const ids = accounts.list.map(row => obj(row).advertiser_id)
+            .filter((id): id is string => typeof id === 'string' && /^\d{5,32}$/.test(id));
+        if (!ids.length) return 'NO_ADVERTISER' as const;
+        for (const advertiser_id of [...new Set(ids)].slice(0, 3)) {
+            try {
+                const data = await this.get('discovery/trending_list', accessToken, {
+                    advertiser_id, country_code: 'US', discovery_type: 'HASHTAG', date_range: '7DAY',
+                });
+                if (!Array.isArray(data.list)) throw new TtoReadError('INVALID_RESPONSE');
+                return data.list.some(row => typeof obj(row).hashtag_name === 'string')
+                    ? 'VERIFIED' as const : 'EMPTY' as const;
+            } catch (error) {
+                if (!(error instanceof TtoReadError) || error.failure !== 'PERMISSION_REQUIRED') throw error;
+            }
+        }
+        return 'PERMISSION_REQUIRED' as const;
     }
     async accounts(accessToken: string): Promise<string[]> {
         // TikTok explicitly requires app_id and secret in this server-only GET. Never log the URL.

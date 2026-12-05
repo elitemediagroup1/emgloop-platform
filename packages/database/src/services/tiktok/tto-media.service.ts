@@ -4,8 +4,21 @@ import { openBusinessGrant } from './tiktok-business.service';
 export class TtoMediaService {
     constructor(private readonly repository: TtoMediaRepository, private readonly config: {
         key: Uint8Array;
-        api: Pick<TtoPublicApi, 'accounts' | 'report'>;
+        api: Pick<TtoPublicApi, 'accounts' | 'report'> & Partial<Pick<TtoPublicApi, 'probeUsHashtags'>>;
     } | null) { }
+    async probeUsHashtags(p: TtoViewer) {
+        const config = this.config;
+        if (!config?.api.probeUsHashtags) return 'UNAVAILABLE' as const;
+        const grant = await this.repository.ownGrant(p);
+        if (!grant?.tokenSealed) return 'NO_CONNECTION' as const;
+        try {
+            const token = openBusinessGrant(p, 'TTO', null, grant.tokenSealed, config.key).accessToken;
+            return await config.api.probeUsHashtags(token);
+        } catch (error) {
+            return error instanceof TtoReadError && error.failure === 'PERMISSION_REQUIRED'
+                ? 'PERMISSION_REQUIRED' as const : 'UNAVAILABLE' as const;
+        }
+    }
     async choices(p: TtoViewer) {
         if (!this.config)
             return [];

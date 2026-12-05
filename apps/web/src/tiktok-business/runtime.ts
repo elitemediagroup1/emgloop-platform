@@ -22,3 +22,8 @@ export function ttoMediaService() {
   const config = readBusinessEnvironment('TTO');
   return new TtoMediaService(ttoMediaRepository(), config ? {key:config.key,api:new TtoPublicApi(config)} : null);
 }
+
+export async function probeTikTokDiscovery() {
+  const principal = await businessPrincipal();
+  return principal ? ttoMediaService().probeUsHashtags(principal) : 'NO_CONNECTION';
+}
