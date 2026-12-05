@@ -8,15 +8,22 @@ export class TtoMediaService {
     } | null) { }
     async probeUsHashtags(p: TtoViewer) {
         const config = this.config;
-        if (!config?.api.probeUsHashtags) return 'UNAVAILABLE' as const;
+        if (!config?.api.probeUsHashtags) return { status: 'UNAVAILABLE' as const };
         const grant = await this.repository.ownGrant(p);
-        if (!grant?.tokenSealed) return 'NO_CONNECTION' as const;
+        if (!grant?.tokenSealed) return { status: 'NO_CONNECTION' as const };
+        const details: { endpoint?: string; requestId?: string; tokenSuffix?: string } = {};
         try {
             const token = openBusinessGrant(p, 'TTO', null, grant.tokenSealed, config.key).accessToken;
-            return await config.api.probeUsHashtags(token);
+            if (token.length > 3) details.tokenSuffix = token.slice(-3);
+            const status = await config.api.probeUsHashtags(token, (endpoint, requestId) => {
+                details.endpoint = endpoint;
+                details.requestId = requestId ?? undefined;
+            });
+            return { status, ...details };
         } catch (error) {
-            return error instanceof TtoReadError && error.failure === 'PERMISSION_REQUIRED'
+            const status = error instanceof TtoReadError && error.failure === 'PERMISSION_REQUIRED'
                 ? 'PERMISSION_REQUIRED' as const : 'UNAVAILABLE' as const;
+            return { status, ...details };
         }
     }
     async choices(p: TtoViewer) {

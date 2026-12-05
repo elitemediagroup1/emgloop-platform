@@ -25,5 +25,5 @@ export function ttoMediaService() {
 
 export async function probeTikTokDiscovery() {
   const principal = await businessPrincipal();
-  return principal ? ttoMediaService().probeUsHashtags(principal) : 'NO_CONNECTION';
+  return principal ? ttoMediaService().probeUsHashtags(principal) : { status: 'NO_CONNECTION' as const, endpoint: undefined, requestId: undefined, tokenSuffix: undefined };
 }
