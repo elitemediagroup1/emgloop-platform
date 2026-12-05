@@ -132,7 +132,7 @@ export class TtoPublicApi {
         appId: string;
         secret: string;
     }, private readonly request: typeof fetch = fetch) { }
-    private async get(path: string, accessToken: string, params: Record<string, string>) {
+    private async get(path: string, accessToken: string, params: Record<string, string>, observe?: (endpoint: string, requestId: string | null) => void) {
         const url = new URL(`https://business-api.tiktok.com/open_api/v1.3/${path}/`);
         for (const [k, v] of Object.entries(params))
             url.searchParams.set(k, v);
@@ -141,16 +141,17 @@ export class TtoPublicApi {
                 headers: { 'Access-Token': accessToken }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000),
             };
             const res = await this.request(url.toString(), options);
-            if (res.status === 429)
-                throw new TtoReadError('RATE_LIMITED');
-            if ([401, 403].includes(res.status))
-                throw new TtoReadError('PERMISSION_REQUIRED');
-            if (!res.ok)
-                throw new TtoReadError('UNAVAILABLE');
             const text = await res.text();
-            if (text.length > 500000)
-                throw new TtoReadError('INVALID_RESPONSE');
-            const envelope = obj(JSON.parse(text));
+            if (text.length > 500000) throw new TtoReadError('INVALID_RESPONSE');
+            let envelope: Record<string, unknown> = {};
+            try { envelope = obj(JSON.parse(text)); } catch {
+                if (res.ok) throw new TtoReadError('INVALID_RESPONSE');
+            }
+            const requestId = envelope.request_id ?? envelope.log_id ?? res.headers.get('x-tt-logid');
+            observe?.(url.pathname, typeof requestId === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(requestId) ? requestId : null);
+            if (res.status === 429) throw new TtoReadError('RATE_LIMITED');
+            if ([401, 403].includes(res.status)) throw new TtoReadError('PERMISSION_REQUIRED');
+            if (!res.ok) throw new TtoReadError('UNAVAILABLE');
             if (envelope.code !== 0)
                 throw new TtoReadError([40001, 40100, 40102, 40104, 40105, 40106].includes(Number(envelope.code)) ? 'PERMISSION_REQUIRED' : 'UNAVAILABLE');
             return obj(envelope.data);
@@ -161,10 +162,10 @@ export class TtoPublicApi {
             throw new TtoReadError('UNAVAILABLE');
         }
     }
-    async probeUsHashtags(accessToken: string) {
+    async probeUsHashtags(accessToken: string, observe?: (endpoint: string, requestId: string | null) => void) {
         const accounts = await this.get('oauth2/advertiser/get', accessToken, {
             app_id: this.config.appId, secret: this.config.secret,
-        });
+        }, observe);
         if (!Array.isArray(accounts.list)) throw new TtoReadError('INVALID_RESPONSE');
         const ids = accounts.list.map(row => obj(row).advertiser_id)
             .filter((id): id is string => typeof id === 'string' && /^\d{5,32}$/.test(id));
@@ -173,7 +174,7 @@ export class TtoPublicApi {
             try {
                 const data = await this.get('discovery/trending_list', accessToken, {
                     advertiser_id, country_code: 'US', discovery_type: 'HASHTAG', date_range: '7DAY',
-                });
+                }, observe);
                 if (!Array.isArray(data.list)) throw new TtoReadError('INVALID_RESPONSE');
                 return data.list.some(row => typeof obj(row).hashtag_name === 'string')
                     ? 'VERIFIED' as const : 'EMPTY' as const;
