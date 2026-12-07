@@ -41,9 +41,15 @@ export async function confirmBookingRequest(
   const eventId = 'emg' + createHash('sha256').update(request.id).digest('hex');
   const slot = { start: request.startAt.valueOf(), end: request.endAt.valueOf() };
 
+  let stage = 'calendar-read';
+  const pending = () => {
+    console.warn('booking-confirmation-pending', { bookingId: request.id, stage });
+    return 'pending' as const;
+  };
   try {
     let event = await findGoogleMeetEvent(token, eventId);
     if (!event) {
+      stage = 'availability';
       if ((await googleBusyPeriods(token, ['primary'], slot)).length > 0) return 'busy';
       const hostIds = [principal.userId];
       if (typeof attributes.cohostUserId === 'string') {
@@ -68,6 +74,7 @@ export async function confirmBookingRequest(
         return updated.count === 1;
       });
       if (!reserved) return 'busy';
+      stage = 'calendar-create';
       try {
         event = await createGoogleMeetEvent(token, {
           calendarId: 'primary', eventId, introduction: typeof attributes.introduction === 'string' ? attributes.introduction : undefined, title: request.title ?? 'EMG meeting', slot,
@@ -77,28 +84,20 @@ export async function confirmBookingRequest(
         event = await findGoogleMeetEvent(token, eventId);
       }
     }
+    stage = 'meet-provisioning';
     for (const delay of [250, 500, 1000]) {
       if (!event || event.hangoutLink || event.status === 'cancelled') break;
       await setTimeout(delay);
       event = await findGoogleMeetEvent(token, eventId);
     }
     if (event?.status === 'cancelled') return 'unavailable';
-    if (!event?.hangoutLink?.startsWith('https://meet.google.com/')) return 'pending';
+    if (!event?.hangoutLink?.startsWith('https://meet.google.com/')) return pending();
     const notetaker = await prepareBookingTranscription(principal, attributes.eventTypeId, attendeeEmails, event.hangoutLink, request.startAt, request.title)
       .catch(() => 'transcription-unavailable');
-    if (!(await inviteGoogleMeetAttendees(token, eventId, event, attendeeEmails, notetaker === 'scheduled' || notetaker === 'already-scheduled'))) return 'pending';
-    const host = await prisma.user.findFirst({
-      where: { id: principal.userId, organizationId: principal.organizationId },
-      select: { email: true, employeeBookingProfile: { select: { timeZone: true } } },
-    });
-    if (!host) return 'pending';
-    const when = new Intl.DateTimeFormat('en-US', {
-      dateStyle: 'full', timeStyle: 'long', timeZone: host.employeeBookingProfile?.timeZone ?? 'UTC',
-    }).format(request.startAt);
-    await sendBookingHostConfirmation({
-      to: host.email, when, bookingId: request.id, title: request.title ?? 'EMG meeting', meetUrl: event.hangoutLink,
-    });
-    await prisma.booking.updateMany({
+    stage = 'calendar-invitations';
+    if (!(await inviteGoogleMeetAttendees(token, eventId, event, attendeeEmails, notetaker === 'scheduled' || notetaker === 'already-scheduled'))) return pending();
+    stage = 'save-confirmation';
+    const confirmed = await prisma.booking.updateMany({
       where,
       data: {
         status: 'CONFIRMED',
@@ -107,8 +106,29 @@ export async function confirmBookingRequest(
         attributes: { ...attributes, meetUrl: event.hangoutLink, notetaker },
       },
     });
+    if (confirmed.count) {
+      try {
+        const host = await prisma.user.findFirst({
+          where: { id: principal.userId, organizationId: principal.organizationId },
+          select: { email: true, employeeBookingProfile: { select: { timeZone: true } } },
+        });
+        if (host) {
+          const when = new Intl.DateTimeFormat('en-US', {
+            dateStyle: 'full', timeStyle: 'long', timeZone: host.employeeBookingProfile?.timeZone ?? 'UTC',
+          }).format(request.startAt);
+          await sendBookingHostConfirmation({
+            to: host.email, when, bookingId: request.id, title: request.title ?? 'EMG meeting', meetUrl: event.hangoutLink,
+          });
+        }
+      } catch {
+        console.warn('booking-host-email-failed', { bookingId: request.id });
+      }
+    } else {
+      const saved = await prisma.booking.findFirst({ where: { ...where, status: 'CONFIRMED' }, select: { id: true } });
+      if (!saved) return 'unavailable';
+    }
     return 'confirmed';
   } catch {
-    return 'pending';
+    return pending();
   }
 }

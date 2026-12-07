@@ -20,7 +20,7 @@ function RequestButton() {
 const requestErrors = {
   invalid: 'Check your introduction, name and the attendee email addresses, then try again.',
   unavailable: 'That time is no longer available. Choose another date or time.',
-  pending: 'We’re still confirming this booking. Submit again to check its status.',
+  pending: 'We’re still confirming your booking. Loop will retry automatically and send your calendar invitation once confirmed.',
   calendarUnavailable: 'The host’s calendar is temporarily unavailable. Please try again later.',
   failed: 'We couldn’t complete your booking. Please try again.',
 };
