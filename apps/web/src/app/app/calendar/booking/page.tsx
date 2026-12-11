@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { AvailabilityForm } from './AvailabilityForm';
+import { AvailabilityForm as BookingSettingsForm } from './AvailabilityForm';
 import { intervals, parseDateOverrides } from '../../../../booking/schedule-input';
 import { WeeklyHours } from './WeeklyHours';
 import styles from './settings.module.css';
@@ -57,7 +57,7 @@ async function saveSchedule(_previous: string, form: FormData) {
   redirect(path + '?tab=availability&saved=1');
 }
 
-async function addEvent(form: FormData) {
+async function addEvent(_previous: string, form: FormData) {
   'use server';
   const session = await employee();
   const title = String(form.get('title') ?? '').trim().slice(0, 100);
@@ -67,12 +67,17 @@ async function addEvent(form: FormData) {
   const groupCapacity = style === 'GROUP' ? Number(form.get('capacity')) : null;
   if (!title || !slug || !Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 240 ||
       (groupCapacity !== null && (!Number.isInteger(groupCapacity) || groupCapacity < 2 || groupCapacity > 100))) {
-    throw new Error('Enter a title, duration, and valid capacity.');
+    return 'Enter a title, link ending, duration, and valid capacity.';
   }
-  await prisma.employeeBookingEventType.create({
-    data: { profileUserId: session.userId, title, slug, durationMinutes, style, groupCapacity },
+  const { count } = await prisma.employeeBookingEventType.createMany({
+    data: [{ profileUserId: session.userId, title, slug, durationMinutes, style, groupCapacity }],
+    skipDuplicates: true,
   });
+  if (count === 0) {
+    return `You already have an event type with the link ending “${slug}”. Edit the existing event or choose a different link ending.`;
+  }
   revalidatePath(path);
+  return '';
 }
 
 async function saveEventSettings(form: FormData) {
@@ -235,7 +240,7 @@ export default async function BookingSettingsPage({ searchParams }: { searchPara
               </li>;
             })}</ul> : <p>No upcoming requests.</p>}
           </section>}
-          {tab === 'availability' && <AvailabilityForm save={saveSchedule} className={styles.panel}>
+          {tab === 'availability' && <BookingSettingsForm save={saveSchedule} className={styles.panel}>
             {searchParams.saved === '1' && <p role="status">Availability saved.</p>}
             <h2>Availability</h2>
             <p className={styles.muted}>Set the weekly hours guests can request.</p>
@@ -251,7 +256,7 @@ export default async function BookingSettingsPage({ searchParams }: { searchPara
             </select></label></p>
             </div>
             <button className={styles.primary} type="submit">Save availability</button>
-          </AvailabilityForm>}
+          </BookingSettingsForm>}
           {tab === 'events' && <section aria-label="Event types">
             <h2>Event types</h2>
             {profile.eventTypes.map((event) => (
@@ -260,7 +265,7 @@ export default async function BookingSettingsPage({ searchParams }: { searchPara
                   <div>
                     <h3>{event.title}</h3>
                     <p>{event.durationMinutes} min · Google Meet · {event.isPublished ? 'Published' : 'Draft'}</p>
-                    {event.isPublished && <a href={`${publicUrl}/${event.slug}`}>Open meeting link</a>}
+                    {event.isPublished ? <a href={`${publicUrl}/${event.slug}`}>Open meeting link</a> : <p>Link ending · {event.slug}</p>}
                   </div>
                 {event.style === 'ONE_ON_ONE' && <form action={publishEvent}>
                   <input type="hidden" name="eventId" value={event.id} />
@@ -299,7 +304,7 @@ export default async function BookingSettingsPage({ searchParams }: { searchPara
             ))}
             <details className={styles.panel}>
               <summary>New event type</summary>
-              <form action={addEvent}>
+              <BookingSettingsForm save={addEvent}>
                 <div className={styles.controls}>
               <p><label>Title <input name="title" required maxLength={100} /></label></p>
               <p><label>Link ending <input name="slug" placeholder="30-minute-call" maxLength={48} /></label></p>
@@ -308,7 +313,7 @@ export default async function BookingSettingsPage({ searchParams }: { searchPara
               <p><label>Group capacity <input name="capacity" type="number" min={2} max={100} defaultValue={2} /></label></p>
               </div>
               <button className={styles.primary} type="submit">Create event draft</button>
-              </form>
+              </BookingSettingsForm>
             </details>
           </section>}
         </>
